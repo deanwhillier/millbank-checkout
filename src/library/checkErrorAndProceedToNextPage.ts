@@ -5,6 +5,7 @@ import {HistoryLocationState} from 'react-router';
 import {getCheckoutUrl, getTotals, isOnlyDiscountCodeError} from 'src/utils';
 import {Constants, errorFields, errorTypes} from 'src/constants';
 import {orderCompleteAnalytics} from 'src/analytics';
+import {getThankYouUrl} from 'src/library/notifyOrderComplete';
 import {IFees, IShippingLine} from '@boldcommerce/checkout-frontend-library';
 
 export function checkErrorAndProceedToNextPage (
@@ -21,8 +22,8 @@ export function checkErrorAndProceedToNextPage (
         dispatch(actionSetLoaderAndDisableButton(loaderName, false));
 
         if (errors.length <= 0 || isOnlyDiscountCodeError(errors)) {
-            // TODO: Tie into the order complete stage to do a server trip to trigger completing on the website
-            history.replace(getCheckoutUrl(page));
+            // the thank-you URL carries the order id so a refresh still works; the storefront clear is notifyOrderComplete
+            history.replace(page === Constants.THANK_YOU_ROUTE ? getThankYouUrl(getState()?.data?.public_order_id) : getCheckoutUrl(page));
             if (callOrderCompleteAnalytics) {
                 const {public_order_id: id, application_state: appState} = getState().data;
                 const customer = appState.customer;
@@ -37,10 +38,6 @@ export function checkErrorAndProceedToNextPage (
                 const orderTotal = appState.order_total;
                 const totals = getTotals(lineItems, payments, taxes, fees, discounts, orderTotal);
                 orderCompleteAnalytics(customer, addresses, lineItems, currency, totals, shipping, id, discounts);
-            }
-            // force a server trip for the thank you page to clear cart and checkout
-            if (page === Constants.THANK_YOU_ROUTE) {
-                window.location.replace(`${getCheckoutUrl(page)}?public_order_id=${getState()?.data?.public_order_id}`);
             }
         }
     };

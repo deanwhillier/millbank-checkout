@@ -5,7 +5,7 @@ import {
     IApiReturnObject, IApiSuccessResponse, ILifeField,
     processOrder as processOrderLib,
 } from '@boldcommerce/checkout-frontend-library';
-import {checkErrorAndProceedToNextPage, getApplicationStateFromLib} from 'src/library';
+import {checkErrorAndProceedToNextPage, getApplicationStateFromLib, notifyOrderComplete} from 'src/library';
 import {HistoryLocationState} from 'react-router';
 import {actionSetAppStateValid, actionShowHideOverlayContent} from 'src/action';
 import {callEpsProcessOrder, getCheckoutUrl, handleErrorIfNeeded} from 'src/utils';
@@ -32,6 +32,8 @@ export function processOrder(history: HistoryLocationState, totals?: ITotals, re
                     }
                 } else {
                     await dispatch(actionSetAppStateValid('orderProcessed', true));
+                    // fire at once; never blocks the thank-you page
+                    notifyOrderComplete(getState().data.public_order_id);
                     await dispatch(checkErrorAndProceedToNextPage(Constants.THANK_YOU_ROUTE, 'paymentPageButton', history, true));
                     await dispatch(getApplicationStateFromLib);
                     dispatch(actionShowHideOverlayContent(false));

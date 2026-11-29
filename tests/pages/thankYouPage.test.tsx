@@ -61,6 +61,10 @@ const component =
     </Provider>;
 
 describe('testing ThankYouPage', () => {
+    const originalLocation = window.location;
+    afterEach(() => {
+        Object.defineProperty(window, 'location', {configurable: true, value: originalLocation});
+    });
 
     beforeEach(() => {
         jest.resetAllMocks();
@@ -92,6 +96,24 @@ describe('testing ThankYouPage', () => {
         expect(container.getElementsByClassName('thank-you').length).toBe(1);
         expect(container.getElementsByClassName('no-summary').length).toBe(0);
         expect(container.getElementsByClassName('outside-main-content').length).toBe(0);
+    });
+
+    test('landing on the thank-you page (fallback reload or client-side) makes no endpoint call and no reload', () => {
+        const fetchMock = jest.fn();
+        const replace = jest.fn();
+        (global as {fetch: unknown}).fetch = fetchMock;
+        Object.defineProperty(window, 'location', {configurable: true, value: {replace}});
+        const mockedData = stateMock.data.application_state;
+        useGetCustomerInfoDataMock.mockReturnValue(mockedData.customer);
+        useGetShippingDataMock.mockReturnValue(addressMock);
+        useGetBillingDataMock.mockReturnValue(addressMock);
+        useGetLifeFieldsMock.mockReturnValue([]);
+
+        const {container} = render(component);
+
+        expect(container.getElementsByClassName('thank-you').length).toBe(1);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(replace).not.toHaveBeenCalled();
     });
 
     test('Rendering ThankYouPage component with generic page', () => {
