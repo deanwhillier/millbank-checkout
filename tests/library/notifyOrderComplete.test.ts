@@ -15,7 +15,10 @@ describe('notifyOrderComplete', () => {
     const originalLocation = window.location;
     const replace = jest.fn();
     const fetchMock = jest.fn();
-    const respond = (status: number) => Promise.resolve({status} as Response);
+    const respond = (status: number, body: unknown = {ok: true, data: {cleared: true}}) =>
+        Promise.resolve({status, json: () => Promise.resolve(body)} as unknown as Response);
+    const respondRaw = (status: number, json: () => Promise<unknown>, extra = {}) =>
+        Promise.resolve({status, json, ...extra} as unknown as Response);
 
     beforeEach(() => {
         jest.resetAllMocks();
@@ -46,6 +49,52 @@ describe('notifyOrderComplete', () => {
         expect(JSON.parse(init.body)).toEqual({public_order_id: id});
         expect(replace).not.toHaveBeenCalled();
         expect(logError).not.toHaveBeenCalled();
+    });
+
+    test('2xx {ok:true, cleared:false}: no reload', async () => {
+        fetchMock.mockReturnValue(respond(200, {ok: true, data: {cleared: false}}));
+        await notifyOrderComplete(id);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(replace).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['{ok:false}', () => Promise.resolve({ok: false})],
+        ['ok is not boolean true', () => Promise.resolve({ok: 'true'})],
+        ['null body', () => Promise.resolve(null)],
+        ['non-JSON / HTML', () => Promise.reject(new SyntaxError('Unexpected token <'))],
+        ['empty body', () => Promise.reject(new SyntaxError('Unexpected end of JSON input'))],
+    ])('2xx with %s: reloads once, no retry', async (_name, json) => {
+        fetchMock.mockReturnValue(respondRaw(200, json));
+        await notifyOrderComplete(id);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(thankYou);
+        expect(logError).toHaveBeenCalledWith(expect.any(Error), [{section: 'orderComplete', values: {public_order_id: id, status: 200}}]);
+    });
+
+    test('redirect-followed 200 HTML: reloads once, no retry', async () => {
+        fetchMock.mockReturnValue(respondRaw(200, () => Promise.reject(new SyntaxError('Unexpected token <')), {redirected: true}));
+        await notifyOrderComplete(id);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledTimes(1);
+    });
+
+    test('2xx body that never arrives is bounded by the timeout', async () => {
+        jest.useFakeTimers();
+        fetchMock.mockImplementation((_url: string, init: RequestInit) => Promise.resolve({
+            status: 200,
+            json: () => new Promise((_res, rej) => init.signal?.addEventListener('abort', () => rej(new Error('aborted')))),
+        }));
+        const done = notifyOrderComplete(id);
+        for (let i = 0; i < 2; i++) {
+            for (let j = 0; j < 4; j++) { await Promise.resolve(); }
+            jest.advanceTimersByTime(ORDER_COMPLETE_TIMEOUT_MS);
+            for (let j = 0; j < 4; j++) { await Promise.resolve(); }
+        }
+        await done;
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(replace).toHaveBeenCalledTimes(1);
     });
 
     test('csrf token is read at call time', async () => {

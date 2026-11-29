@@ -38,7 +38,17 @@ async function postOnce(publicOrderId: string): Promise<Outcome> {
             signal: controller.signal,
         });
         if (response.status >= 200 && response.status < 300) {
-            return {ok: true};
+            // success is a JSON body with ok === true; anything else (HTML after a redirect, empty, malformed)
+            // is a failure with no retry. The read stays under the same timeout; the body is never logged.
+            try {
+                const body = await response.json();
+                if (body && body.ok === true) {
+                    return {ok: true};
+                }
+            } catch (e) {
+                // fall through to the failure below
+            }
+            return {ok: false, retryable: !!controller.signal.aborted, status: controller.signal.aborted ? 'timeout' : response.status};
         }
         return {ok: false, retryable: response.status >= 500, status: response.status};
     } catch (e) {
@@ -50,7 +60,7 @@ async function postOnce(publicOrderId: string): Promise<Outcome> {
 
 /**
  * Tells the storefront the order is complete so it clears the cart and checkout session.
- * Sends public_order_id only. Never throws. Any non-2xx (after one retry for network error,
+ * Sends public_order_id only. Never throws. Success is a 2xx with a JSON body `ok: true`. Anything else (after one retry for network error,
  * timeout or 5xx) falls back to a reload of the thank-you route, which clears server-side.
  */
 export async function notifyOrderComplete(publicOrderId?: string): Promise<void> {
