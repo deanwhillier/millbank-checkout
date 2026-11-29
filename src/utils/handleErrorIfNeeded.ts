@@ -78,10 +78,15 @@ export function handleErrorIfNeeded(response: IApiReturnObject, dispatch: Dispat
                     errors.forEach(e => {
                         const error: IError = Object.assign(e , {address_type: getAddressType(addressType, e)});
                         if (error.field === 'is_processed') {
-                            const history: HistoryLocationState = getHook('history');
-                            const publicOrderId = state.data.public_order_id;
-                            history.replace(getThankYouUrl(publicOrderId));
-                            notifyOrderComplete(publicOrderId);
+                            // already on thank_you (e.g. a fraud-tool patch answered is_processed): nothing to do, and
+                            // notifying here could chain a failed call into a reload on every load
+                            const onThankYou = window.location.pathname.split('/').filter(Boolean).pop() === Constants.THANK_YOU_ROUTE;
+                            if (!onThankYou) {
+                                const history: HistoryLocationState = getHook('history');
+                                const publicOrderId = state.data.public_order_id;
+                                history.replace(getThankYouUrl(publicOrderId));
+                                notifyOrderComplete(publicOrderId);
+                            }
                         } else {
                             if (error.message === 'There are insufficient payments to cover this order') {
                                 // Error message for empty CC details, temporary fix until CHK-7079 is resolved

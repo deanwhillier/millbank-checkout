@@ -124,7 +124,7 @@ describe('Test function handleErrorIfNeeded', () => {
             expect(historyMock.replace).toHaveBeenCalledTimes(historyCall);
         });
 
-    test('422 is_processed: replaces to thank_you with the order id and notifies once', () => {
+    test('422 is_processed off thank_you (checkout page): replaces to thank_you with the order id and notifies once', () => {
         const thankYouUrl = '/shopify/test/experience/thank_you?public_order_id=abc';
         mocked(getThankYouUrl).mockReturnValue(thankYouUrl);
         stateMock.mockReturnValue({data: {public_order_id: 'abc'}});
@@ -132,6 +132,7 @@ describe('Test function handleErrorIfNeeded', () => {
         response.error = {...fetchError, status: httpStatusCode.UNPROCESSABLE_ENTITY};
         response.response = {errors: [{}]} as unknown as IApiResponse;
 
+        expect(window.location.pathname).not.toMatch(/thank_you/);
         handleErrorIfNeeded(response, dispatchMock, stateMock);
 
         expect(getThankYouUrl).toHaveBeenCalledWith('abc');
@@ -139,6 +140,29 @@ describe('Test function handleErrorIfNeeded', () => {
         expect(notifyOrderComplete).toHaveBeenCalledTimes(1);
         expect(notifyOrderComplete).toHaveBeenCalledWith('abc');
         expect(dispatchMock).not.toHaveBeenCalled();
+    });
+
+    describe('422 is_processed while already on thank_you', () => {
+        const originalLocation = window.location;
+        afterEach(() => {
+            Object.defineProperty(window, 'location', {configurable: true, value: originalLocation});
+        });
+
+        test.each(['/shopify/test/experience/thank_you', '/shopify/test/experience/thank_you/'])('%s: no replace, no notify, no reload', (pathname) => {
+            const replace = jest.fn();
+            Object.defineProperty(window, 'location', {configurable: true, value: {pathname, replace}});
+            stateMock.mockReturnValue({data: {public_order_id: 'abc'}});
+            retrieveErrorFromResponseMock.mockReturnValueOnce([{...errorsFromResponseMock[0], field: 'is_processed'}]);
+            response.error = {...fetchError, status: httpStatusCode.UNPROCESSABLE_ENTITY};
+            response.response = {errors: [{}]} as unknown as IApiResponse;
+
+            handleErrorIfNeeded(response, dispatchMock, stateMock);
+
+            expect(historyMock.replace).not.toHaveBeenCalled();
+            expect(notifyOrderComplete).not.toHaveBeenCalled();
+            expect(replace).not.toHaveBeenCalled();
+            expect(dispatchMock).not.toHaveBeenCalled();
+        });
     });
 
     test.each(errorDataSet)(
