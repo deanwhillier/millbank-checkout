@@ -6,7 +6,7 @@ import {
 import {mocked} from 'jest-mock';
 import {HistoryLocationState} from 'react-router';
 import {actionSetAppStateValid, actionShowHideOverlayContent, SET_VALID, SHOW_HIDE_OVERLAY} from 'src/action';
-import {checkErrorAndProceedToNextPage, getApplicationStateFromLib, processOrder} from 'src/library';
+import {checkErrorAndProceedToNextPage, getApplicationStateFromLib, notifyOrderComplete, processOrder} from 'src/library';
 import {stateMock} from 'src/mocks';
 import {getCheckoutUrl, handleErrorIfNeeded} from 'src/utils';
 import {errorFields, errorSeverities, errorShowType, errorSubTypes, errorTypes} from 'src/constants';
@@ -16,10 +16,12 @@ jest.mock('@boldcommerce/checkout-frontend-library/lib/order');
 jest.mock('src/action');
 jest.mock('src/hooks');
 jest.mock('src/library/checkErrorAndProceedToNextPage');
+jest.mock('src/library/notifyOrderComplete');
 jest.mock('src/utils/handleErrorIfNeeded');
 const processOrderLibMock = mocked(processOrderLib, true);
 const actionShowHideOverlayContentMock = mocked(actionShowHideOverlayContent, true);
 const checkErrorAndProceedToNextPageMock = mocked(checkErrorAndProceedToNextPage, true);
+const notifyOrderCompleteMock = mocked(notifyOrderComplete, true);
 const handleErrorIfNeededMock = mocked(handleErrorIfNeeded , true);
 const useRemoveAllFlashErrorsMock = mocked(useRemoveAllFlashErrors , true);
 const actionSetAppStateValidMock = mocked(actionSetAppStateValid , true);
@@ -53,11 +55,13 @@ describe('testing checkErrorAndProceedToNextPage', () => {
 
         const processOrderThunk = processOrder(historyMock);
         await processOrderThunk(dispatch, getState).then(() => {
-            expect(getState).toHaveBeenCalledTimes(2);
+            expect(getState).toHaveBeenCalledTimes(3);
             expect(processOrderLibMock).toHaveBeenCalledTimes(1);
             expect(useRemoveAllFlashErrorsMock).toHaveBeenCalledTimes(1);
             expect(handleErrorIfNeededMock).toHaveBeenCalledTimes(1);
             expect(handleErrorIfNeededMock).toHaveBeenCalledWith(successReturnObj, dispatch, getState);
+            expect(notifyOrderCompleteMock).toHaveBeenCalledTimes(1);
+            expect(notifyOrderCompleteMock).toHaveBeenCalledWith(stateMock.data.public_order_id);
             expect(checkErrorAndProceedToNextPageMock).toHaveBeenCalledTimes(1);
             expect(checkErrorAndProceedToNextPageMock).toHaveBeenCalledWith('thank_you', 'paymentPageButton', historyMock, true);
             expect(dispatch).toHaveBeenCalledTimes(5);
@@ -82,6 +86,7 @@ describe('testing checkErrorAndProceedToNextPage', () => {
             expect(handleErrorIfNeededMock).toHaveBeenCalledTimes(1);
             expect(handleErrorIfNeededMock).toHaveBeenCalledWith(successReturnObj, dispatch, getState);
             expect(checkErrorAndProceedToNextPageMock).toHaveBeenCalledTimes(0);
+            expect(notifyOrderCompleteMock).not.toHaveBeenCalled();
             expect(dispatch).toHaveBeenCalledTimes(2);
             expect(dispatch).toHaveBeenCalledWith(setValidAction);
             expect(dispatch).toHaveBeenCalledWith(setValidAction);
@@ -102,6 +107,7 @@ describe('testing checkErrorAndProceedToNextPage', () => {
             expect(handleErrorIfNeededMock).toHaveBeenCalledTimes(1);
             expect(handleErrorIfNeededMock).toHaveBeenCalledWith(successReturnObj, dispatch, getState);
             expect(checkErrorAndProceedToNextPageMock).toHaveBeenCalledTimes(0);
+            expect(notifyOrderCompleteMock).not.toHaveBeenCalled();
             expect(dispatch).toHaveBeenCalledTimes(2);
             expect(dispatch).not.toHaveBeenCalledWith(checkErrorAndProceedToNextPageThunkMock);
             expect(dispatch).not.toHaveBeenCalledWith(getApplicationStateFromLib);

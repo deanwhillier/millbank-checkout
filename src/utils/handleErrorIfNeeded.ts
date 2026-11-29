@@ -15,6 +15,7 @@ import {
 import {actionAddError, actionShowHideOverlayContent} from 'src/action';
 import {HistoryLocationState} from 'react-router';
 import {Constants} from 'src/constants';
+import {getThankYouUrl, notifyOrderComplete} from 'src/library';
 
 export function handleErrorIfNeeded(response: IApiReturnObject, dispatch: Dispatch, getState: () => IOrderInitialization, addressType = ''): void {
     const error = response.error;
@@ -78,7 +79,9 @@ export function handleErrorIfNeeded(response: IApiReturnObject, dispatch: Dispat
                         const error: IError = Object.assign(e , {address_type: getAddressType(addressType, e)});
                         if (error.field === 'is_processed') {
                             const history: HistoryLocationState = getHook('history');
-                            history.replace(getCheckoutUrl(Constants.THANK_YOU_ROUTE));
+                            const publicOrderId = state.data.public_order_id;
+                            history.replace(getThankYouUrl(publicOrderId));
+                            notifyOrderComplete(publicOrderId);
                         } else {
                             if (error.message === 'There are insufficient payments to cover this order') {
                                 // Error message for empty CC details, temporary fix until CHK-7079 is resolved

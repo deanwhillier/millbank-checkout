@@ -4,9 +4,11 @@ import {actionSetLoaderAndDisableButton} from 'src/action';
 import {checkErrorAndProceedToNextPage} from 'src/library';
 import {stateMock} from 'src/mocks';
 import {getCheckoutUrl, isOnlyDiscountCodeError} from 'src/utils';
+import {getThankYouUrl} from 'src/library/notifyOrderComplete';
 import {orderCompleteAnalytics} from 'src/analytics';
 
 jest.mock('src/action');
+jest.mock('src/library/notifyOrderComplete');
 jest.mock('src/utils');
 jest.mock('src/analytics');
 jest.mock('src/hooks');
@@ -46,6 +48,22 @@ describe('testing checkErrorAndProceedToNextPage', () => {
             expect(historyMock.replace).toHaveBeenCalledTimes(1);
             expect(historyMock.replace).toHaveBeenCalledWith(getCheckoutUrl(page));
         });
+    });
+
+    test('thank_you page: client-side replace with the order id, no reload', async () => {
+        const reload = jest.fn();
+        const originalLocation = window.location;
+        Object.defineProperty(window, 'location', {configurable: true, value: {replace: reload}});
+        mocked(getThankYouUrl).mockReturnValue('/shopify/test/experience/thank_you?public_order_id=abc');
+        getState.mockReturnValue({...stateMock, errors: []});
+
+        await checkErrorAndProceedToNextPage('thank_you', loaderName, historyMock)(dispatch, getState);
+
+        expect(getThankYouUrl).toHaveBeenCalledWith(stateMock.data.public_order_id);
+        expect(historyMock.replace).toHaveBeenCalledTimes(1);
+        expect(historyMock.replace).toHaveBeenCalledWith('/shopify/test/experience/thank_you?public_order_id=abc');
+        expect(reload).not.toHaveBeenCalled();
+        Object.defineProperty(window, 'location', {configurable: true, value: originalLocation});
     });
 
     test('call with errors on state', async () => {

@@ -18,6 +18,7 @@ import {
     IFetchError
 } from '@boldcommerce/checkout-frontend-library';
 import {actionAddError} from 'src/action';
+import {getThankYouUrl, notifyOrderComplete} from 'src/library/notifyOrderComplete';
 
 jest.mock('src/utils/displayFatalErrorFromTranslation');
 jest.mock('src/utils/standaloneHooks');
@@ -26,6 +27,7 @@ jest.mock('src/utils/isOnlyFlashError');
 jest.mock('src/utils/bugReporter');
 jest.mock('src/utils/displayDefaultFlashError');
 jest.mock('src/action/appAction');
+jest.mock('src/library/notifyOrderComplete');
 
 const displayFatalErrorFromTranslationMock = mocked(displayFatalErrorFromTranslation, true);
 const getHooksMock = mocked(getHook, true);
@@ -121,6 +123,23 @@ describe('Test function handleErrorIfNeeded', () => {
             expect(setMetadataMock).toHaveBeenCalledTimes(setMetadataCalls);
             expect(historyMock.replace).toHaveBeenCalledTimes(historyCall);
         });
+
+    test('422 is_processed: replaces to thank_you with the order id and notifies once', () => {
+        const thankYouUrl = '/shopify/test/experience/thank_you?public_order_id=abc';
+        mocked(getThankYouUrl).mockReturnValue(thankYouUrl);
+        stateMock.mockReturnValue({data: {public_order_id: 'abc'}});
+        retrieveErrorFromResponseMock.mockReturnValueOnce([{...errorsFromResponseMock[0], field: 'is_processed'}]);
+        response.error = {...fetchError, status: httpStatusCode.UNPROCESSABLE_ENTITY};
+        response.response = {errors: [{}]} as unknown as IApiResponse;
+
+        handleErrorIfNeeded(response, dispatchMock, stateMock);
+
+        expect(getThankYouUrl).toHaveBeenCalledWith('abc');
+        expect(historyMock.replace).toHaveBeenCalledWith(thankYouUrl);
+        expect(notifyOrderComplete).toHaveBeenCalledTimes(1);
+        expect(notifyOrderComplete).toHaveBeenCalledWith('abc');
+        expect(dispatchMock).not.toHaveBeenCalled();
+    });
 
     test.each(errorDataSet)(
         'handle error status, with Errors 401 and 422 - or Error displaying Flash Message',

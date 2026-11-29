@@ -22,7 +22,7 @@ import {Constants, LifeInputPageConstants} from 'src/constants';
 import {useGetOnePageFooterData, useIsValidShippingOnLoad} from 'src/themes/one-page/hooks';
 import {checkInventoryStage, sendExternalPaymentGatewayUpdateStateAction} from '@boldcommerce/checkout-frontend-library';
 import {useDispatch} from 'react-redux';
-import {checkInventory, setDefaultAddresses} from 'src/library';
+import {checkInventory, getThankYouUrl, notifyOrderComplete, setDefaultAddresses} from 'src/library';
 import {
     useGetExternalPaymentGateways,
     useIsUserAuthenticated,
@@ -74,7 +74,8 @@ export function ThemePage(): React.ReactElement {
         }
 
         if (isOrderCompleted) {
-            history.replace(getCheckoutUrl(Constants.THANK_YOU_ROUTE));
+            history.replace(getThankYouUrl(data.public_order_id));
+            notifyOrderComplete(data.public_order_id);
         }
     }, []);
 
