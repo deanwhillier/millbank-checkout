@@ -10,6 +10,8 @@ import {
     useGetRequiresShipping,
     useGetShopUrlFromShopAlias
 } from 'src/hooks';
+import {useHistory} from 'react-router';
+import {notifyOrderComplete} from 'src/library/notifyOrderComplete';
 import {HelmetProvider} from 'react-helmet-async';
 import {ILifeField} from '@boldcommerce/checkout-frontend-library/lib/types/apiInterfaces';
 
@@ -31,6 +33,11 @@ jest.mock('src/hooks/useGetRequiresShipping');
 jest.mock('src/hooks/useGetLifeFields');
 jest.mock('src/hooks/useGetLifeFieldsOnPage');
 jest.mock('src/hooks/useGetOverlay');
+jest.mock('react-router', () => ({...jest.requireActual('react-router'), useHistory: jest.fn()}));
+jest.mock('src/library/notifyOrderComplete', () => ({
+    ...jest.requireActual('src/library/notifyOrderComplete'),
+    notifyOrderComplete: jest.fn(),
+}));
 jest.mock('react-redux', () => ({
     useSelector: jest.fn().mockImplementation(func => func(store)),
     useDispatch: () => mockDispatch
@@ -55,6 +62,37 @@ describe('testing ThemePage', () => {
             subHeader: 'This is sub-header issue',
             buttonText: 'back'
         });
+    });
+
+    test('already-processed order on load: replaces to thank_you?public_order_id and notifies once', () => {
+        const replace = jest.fn();
+        mocked(useHistory).mockReturnValue({replace} as unknown as ReturnType<typeof useHistory>);
+        window.platformType = 'shopify';
+        window.shopAlias = 'test';
+        const original = store.data;
+        store.data = {...initialDataMock, application_state: {...initialDataMock.application_state, is_processed: true}};
+        useGetRequiresShippingMock.mockReturnValue(true);
+        useGetLifeFieldsMock.mockReturnValue([]);
+        try {
+            render(<HelmetProvider context={context}><ThemePage/></HelmetProvider>);
+        } finally {
+            store.data = original;
+        }
+        const id = initialDataMock.public_order_id;
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(`/shopify/test/experience/thank_you?public_order_id=${encodeURIComponent(id)}`);
+        expect(notifyOrderComplete).toHaveBeenCalledTimes(1);
+        expect(notifyOrderComplete).toHaveBeenCalledWith(id);
+    });
+
+    test('order not processed: no replace, no notify', () => {
+        const replace = jest.fn();
+        mocked(useHistory).mockReturnValue({replace} as unknown as ReturnType<typeof useHistory>);
+        useGetRequiresShippingMock.mockReturnValue(true);
+        useGetLifeFieldsMock.mockReturnValue([]);
+        render(<HelmetProvider context={context}><ThemePage/></HelmetProvider>);
+        expect(replace).not.toHaveBeenCalled();
+        expect(notifyOrderComplete).not.toHaveBeenCalled();
     });
 
     test('Rendering ThemePage properly', () => {
