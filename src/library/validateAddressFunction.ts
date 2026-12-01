@@ -5,7 +5,7 @@ import {
     IApiReturnObject,
     validateAddress,
 } from '@boldcommerce/checkout-frontend-library';
-import {handleErrorIfNeeded, isObjectEquals, validateAddressFields} from 'src/utils';
+import {handleErrorIfNeeded, isObjectEquals, markAddressAttempted, validateAddressFields} from 'src/utils';
 import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {deleteAddress, postAddress} from 'src/library';
 import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader} from 'src/action';
@@ -46,6 +46,7 @@ export function validateAddressFunction(type: string, address: Partial<IAddress>
                     address.business_name as string,
                     address.phone_number as string,
                     API_RETRY);
+                markAddressAttempted(type, address);
                 handleErrorIfNeeded(response, dispatch, getState, type);
                 const isAddressValidated = response.success;
 

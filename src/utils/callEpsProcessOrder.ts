@@ -1,6 +1,6 @@
 import {sendEvents} from 'src/analytics';
 import {actionAddError, actionClearErrors, actionShowHideOverlayContent} from 'src/action';
-import {displayOrderProcessingScreen, processOrder, validateLifeFields} from 'src/library';
+import {displayOrderProcessingScreen, processOrder, validateAddressesBeforeOrder, validateLifeFields} from 'src/library';
 import {HistoryLocationState} from 'react-router';
 import {Dispatch} from 'redux';
 import {IOrderInitialization, ITokenizePayload, ITotals} from 'src/types';
@@ -16,14 +16,22 @@ import {retrieveErrorFromResponse} from 'src/utils/retrieveErrorFromResponse';
 export function callEpsProcessOrder(history: HistoryLocationState, totals: ITotals, requiredLifeFields: Array<ILifeField>, thankYouPageLifeFields?: Array<ILifeField>, clientSecretToken?: string) {
     return async function callEpsProcessOrderThunk(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
         sendEvents('Clicked continue to complete order button', {'category': 'Checkout'});
-        const state = getState();
-        const appState = state.data.application_state;
+        let state = getState();
+        let appState = state.data.application_state;
         dispatch(actionClearErrors());
         if (state.appSetting.epsBoldPayment?.clearErrors) {
             state.appSetting.epsBoldPayment.clearErrors();
         }
         dispatch(validateLifeFields(requiredLifeFields, thankYouPageLifeFields));
         dispatch(displayOrderProcessingScreen);
+        // an address edited since Bold last accepted it (e.g. its field never blurred) is validated before paying
+        const addressesValid = await dispatch(validateAddressesBeforeOrder);
+        if (!addressesValid) {
+            dispatch(actionShowHideOverlayContent(false));
+            return;
+        }
+        state = getState();
+        appState = state.data.application_state;
         if (totals.totalAmountDue <= 0) {
             dispatch(processOrder(history, totals, requiredLifeFields, thankYouPageLifeFields));
         } else {

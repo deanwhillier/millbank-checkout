@@ -1,7 +1,7 @@
 import {mocked} from 'jest-mock';
 import {stateMock} from 'src/mocks';
-import {displayOrderProcessingScreen, processOrder} from 'src/library';
-import {actionClearErrors} from 'src/action';
+import {displayOrderProcessingScreen, processOrder, validateAddressesBeforeOrder} from 'src/library';
+import {actionClearErrors, actionShowHideOverlayContent} from 'src/action';
 import {ITotals} from 'src/types';
 import {callEpsProcessOrder, isOnlyFlashError} from 'src/utils';
 import {ILifeField} from '@boldcommerce/checkout-frontend-library';
@@ -39,6 +39,7 @@ describe('testing validateCustomerOnLoad', () => {
         actionClearErrorsMock.mockReturnValue(actionClearErrorsMock);
         processOrderMock.mockReturnValue(jest.fn());
         isOnlyFlashErrorMock.mockReturnValue(true);
+        dispatch.mockResolvedValue(true);
     });
 
     test('testing without amount zero', async () => {
@@ -132,6 +133,28 @@ describe('testing validateCustomerOnLoad', () => {
             expect(dispatch).toHaveBeenCalledWith(displayOrderProcessingScreen);
             expect(processOrderMock).toHaveBeenCalledTimes(0);
         });
+    });
+
+    test('revalidates the addresses first and goes on when they are valid', async () => {
+        getState.mockReturnValue(stateMock);
+        const total: ITotals = {totalSubtotal: 2999, totalFees:0, totalTaxes:0, totalAdditionalFees:0, totalOrder:0, totalPaid:2999, totalDiscounts:0, totalAmountDue:0};
+
+        await callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState);
+
+        expect(dispatch).toHaveBeenCalledWith(validateAddressesBeforeOrder);
+        expect(processOrderMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('blocks the order and hides the overlay when the address revalidation fails', async () => {
+        getState.mockReturnValue(stateMock);
+        dispatch.mockImplementation((action) => Promise.resolve(action === validateAddressesBeforeOrder ? false : undefined));
+        const total: ITotals = {totalSubtotal: 2999, totalFees:0, totalTaxes:0, totalAdditionalFees:0, totalOrder:0, totalPaid:2999, totalDiscounts:0, totalAmountDue:0};
+
+        await callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState);
+
+        expect(dispatch).toHaveBeenCalledWith(validateAddressesBeforeOrder);
+        expect(actionShowHideOverlayContent).toHaveBeenCalledWith(false);
+        expect(processOrderMock).toHaveBeenCalledTimes(0);
     });
 
 });

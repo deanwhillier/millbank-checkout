@@ -1,7 +1,7 @@
 import {mocked} from 'jest-mock';
 import {useAppSelector, useGetErrors, useGetFlashErrors, useGetSupportedLanguageData} from 'src/hooks';
 import {stateMock} from 'src/mocks';
-import {getErrorTerm, getLanguageBlob} from 'src/utils';
+import {getErrorTerm, getLanguageBlob, isAddressInputField, isAddressLevelError, logError} from 'src/utils';
 import {renderHook} from '@testing-library/react-hooks';
 import {errorFields, errorSeverities, errorSubTypes, errorTypes} from 'src/constants';
 import {IError} from 'src/types';
@@ -16,6 +16,9 @@ const useGetSupportedLanguageDataMock = mocked(useGetSupportedLanguageData, true
 const getLanguageBlobMock = mocked(getLanguageBlob, true);
 const getErrorTermMock = mocked(getErrorTerm, true);
 const useGetErrorsMock = mocked(useGetErrors, true);
+const isAddressLevelErrorMock = mocked(isAddressLevelError, true);
+const isAddressInputFieldMock = mocked(isAddressInputField, true);
+const logErrorMock = mocked(logError, true);
 
 describe('Testing hook useGetFlashErrors', () => {
     const errors: Array<IError> = [{
@@ -116,4 +119,38 @@ describe('Testing hook useGetFlashErrors', () => {
         expect(result.current).toStrictEqual([{message: 'The checkbox is Required.', error: lifeElementErrors[0]}]);
         expect(getErrorTerm).toHaveBeenCalledTimes(0);
     });
+
+    describe('address-level errors (Bold address override, field "address")', () => {
+        const overrideMessage = 'We couldn\'t find this street address.';
+        const addressError = (addressType: string): IError => ({
+            message: overrideMessage,
+            field: 'address',
+            severity: errorSeverities.validation,
+            sub_type: '',
+            type: errorTypes.validation,
+            address_type: addressType,
+        });
+
+        beforeEach(() => {
+            useAppSelectorMock.mockReturnValue(stateMock.appSetting.languageIso);
+            useGetSupportedLanguageDataMock.mockReturnValue(stateMock.data.initial_data.supported_languages[0]);
+            getLanguageBlobMock.mockReturnValue(null);
+            isAddressLevelErrorMock.mockReturnValue(true);
+            isAddressInputFieldMock.mockReturnValue(false);
+        });
+
+        test('with no address type it is flashed with Bold\'s message as is', () => {
+            useGetErrorsMock.mockReturnValue([addressError('')]);
+            const {result} = renderHook(() => useGetFlashErrors());
+            expect(result.current).toStrictEqual([{message: overrideMessage, error: addressError('')}]);
+        });
+
+        test('with an address type it is left to the street field: not flashed twice and not logged as unhandled', () => {
+            useGetErrorsMock.mockReturnValue([addressError('shipping')]);
+            const {result} = renderHook(() => useGetFlashErrors());
+            expect(result.current).toStrictEqual([]);
+            expect(logErrorMock).not.toHaveBeenCalled();
+        });
+    });
+
 });

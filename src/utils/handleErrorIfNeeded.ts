@@ -97,7 +97,11 @@ export function handleErrorIfNeeded(response: IApiReturnObject, dispatch: Dispat
                                 error.type = '';
                                 error.sub_type = '';
                             }
-                            dispatch(actionAddError(error));
+                            // the same message may already be in the store, attached to an address by the batch handler
+                            const alreadyShown = (getState().errors ?? []).some(existing => existing.message === error.message && !!existing.address_type);
+                            if (!alreadyShown) {
+                                dispatch(actionAddError(error));
+                            }
                         }
                     });
                 }

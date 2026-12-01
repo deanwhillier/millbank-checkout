@@ -48,6 +48,7 @@ describe('Testing hook useGetAddressFieldInputData', () => {
     const debounceGuestCustomerMock = function() {} as DebouncedState<() => void>
 
     beforeEach(() => {
+        jest.useFakeTimers();
         jest.resetAllMocks();
         getTermMock.mockReturnValue(getTermValue);
         useGetAddressDataFieldMock.mockReturnValue(getTermValue);
@@ -55,6 +56,11 @@ describe('Testing hook useGetAddressFieldInputData', () => {
         useCallApiAtOnEventsMock.mockReturnValue(false);
         useGetErrorByFieldMock.mockReturnValue('');
         debounceConstants.debouncedGuestCustomerFunction = debounceGuestCustomerMock;
+    });
+
+    afterEach(() => {
+        jest.runAllTimers();
+        jest.useRealTimers();
     });
 
     const hookData = [
@@ -108,7 +114,43 @@ describe('Testing hook useGetAddressFieldInputData', () => {
         expect(mockDispatch).toBeCalledTimes(0);
         result.current.handleChange(target);
         expect(mockDispatch).toBeCalledTimes(2);
+        // typing never triggers validation by itself
+        jest.runAllTimers();
+        expect(debounceMock).toBeCalledTimes(0);
+    });
+
+    test('blur triggers the validation', () => {
+        useCallApiAtOnEventsMock.mockReturnValue(true);
+        const {result} = renderHook(() => useGetAddressFieldInputData(type, field, debounceMock, placeholder));
+        result.current.handleBlur?.();
         expect(debounceMock).toBeCalledTimes(1);
+    });
+
+    test('blur does nothing when api calls on events are off', () => {
+        useCallApiAtOnEventsMock.mockReturnValue(false);
+        const {result} = renderHook(() => useGetAddressFieldInputData(type, field, debounceMock, placeholder));
+        result.current.handleBlur?.();
+        expect(debounceMock).toBeCalledTimes(0);
+    });
+
+    test('an autofill burst (two fields changed in one tick) triggers once', () => {
+        useCallApiAtOnEventsMock.mockReturnValue(true);
+        const first = renderHook(() => useGetAddressFieldInputData(type, Constants.ADDRESS_ADDRESS_1, debounceMock, placeholder));
+        const second = renderHook(() => useGetAddressFieldInputData(type, Constants.ADDRESS_CITY, debounceMock, placeholder));
+        first.result.current.handleChange({target: {value: 'a', name: Constants.ADDRESS_ADDRESS_1}});
+        second.result.current.handleChange({target: {value: 'b', name: Constants.ADDRESS_CITY}});
+        expect(debounceMock).toBeCalledTimes(0);
+        jest.runAllTimers();
+        expect(debounceMock).toBeCalledTimes(1);
+    });
+
+    test('changes to a single field in a tick do not trigger', () => {
+        useCallApiAtOnEventsMock.mockReturnValue(true);
+        const {result} = renderHook(() => useGetAddressFieldInputData(type, Constants.ADDRESS_ADDRESS_1, debounceMock, placeholder));
+        result.current.handleChange({target: {value: 'a', name: Constants.ADDRESS_ADDRESS_1}});
+        result.current.handleChange({target: {value: 'ab', name: Constants.ADDRESS_ADDRESS_1}});
+        jest.runAllTimers();
+        expect(debounceMock).toBeCalledTimes(0);
     });
 
 });
