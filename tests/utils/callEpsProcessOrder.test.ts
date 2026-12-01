@@ -224,6 +224,8 @@ describe('testing validateCustomerOnLoad', () => {
         const total: ITotals = {totalSubtotal: 2999, totalFees:0, totalTaxes:0, totalAdditionalFees:0, totalOrder:0, totalPaid:2999, totalDiscounts:0, totalAmountDue:0};
 
         await expect(callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState)).rejects.toThrow('boom');
+        // N2: the processing overlay does not stay up
+        expect(actionShowHideOverlayContent).toHaveBeenCalledWith(false);
 
         dispatch.mockImplementation((action) => Promise.resolve(action === validateAddressesBeforeOrder ? {ok: true, revalidated: false} : undefined));
         await callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState);

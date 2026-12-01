@@ -3,7 +3,7 @@ import {IOrderInitialization} from 'src/types';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
 import {actionSetAppStateValid, actionSetLoader} from 'src/action';
-import {compareAddresses, isAddressComplete, markAddressAttempted, wasAddressAttempted} from 'src/utils';
+import {isAddressComplete, isAddressHeldByBold, markAddressAttempted, wasAddressAttempted} from 'src/utils';
 import {validateBillingAddress, validateShippingAddress} from 'src/library';
 
 /**
@@ -18,7 +18,7 @@ export function validateAddressOnTrigger(type: string) {
 
         if (!isAddressComplete(address, state.data.initial_data.country_info)
             || wasAddressAttempted(type, address)
-            || compareAddresses(address, libraryAddress)) {
+            || isAddressHeldByBold(type, address, libraryAddress)) {
             return;
         }
         // marked before the call so a second trigger while this one is in flight does nothing

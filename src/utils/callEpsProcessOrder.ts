@@ -38,6 +38,9 @@ export function callEpsProcessOrder(history: HistoryLocationState, initialTotals
         let guard: IAddressGuardResult;
         try {
             guard = await dispatch(validateAddressesBeforeOrder);
+        } catch (e) {
+            dispatch(actionShowHideOverlayContent(false));
+            throw e;
         } finally {
             addressGuardRunning = false;
         }

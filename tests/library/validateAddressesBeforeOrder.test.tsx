@@ -3,24 +3,30 @@ import {Provider} from 'react-redux';
 import {applyMiddleware, createStore, Store} from 'redux';
 import thunkMiddleware from 'redux-thunk';
 import {act, renderHook} from '@testing-library/react-hooks';
-import {baseReturnObject, batchRequest, getBillingAddress, getShippingAddress, validateAddress} from '@boldcommerce/checkout-frontend-library';
+import {baseReturnObject, batchRequest, changeShippingLineWithCode, getBillingAddress, getShipping, getShippingAddress, validateAddress} from '@boldcommerce/checkout-frontend-library';
 import {mocked} from 'jest-mock';
 import RootReducer from 'src/reducer/rootReducer';
 import {stateMock} from 'src/mocks';
 import {Constants} from 'src/constants';
 import {actionAddError, actionSetAppStateValid, actionSetLoader, actionUpdateShippingAddressField} from 'src/action';
 import {useGetBatchShippingLines} from 'src/hooks';
-import {validateAddressesBeforeOrder, validateBatchResponse} from 'src/library';
-import {clearAddressAttempted, wasAddressAttempted} from 'src/utils';
+import {postShippingLines, validateAddressesBeforeOrder, validateBatchResponse} from 'src/library';
+import {clearAddressAttempted, clearAddressPosted, wasAddressAttempted} from 'src/utils';
 
 jest.mock('src/utils/getTerm');
 jest.mock('src/library/validateBatchResponse');
+jest.mock('src/library/applicationState', () => ({
+    ...jest.requireActual('src/library/applicationState'),
+    getSummaryStateFromLib: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('@boldcommerce/checkout-frontend-library', () => ({
     ...jest.requireActual('@boldcommerce/checkout-frontend-library'),
     getShippingAddress: jest.fn(),
     getBillingAddress: jest.fn(),
     validateAddress: jest.fn(),
     batchRequest: jest.fn(),
+    getShipping: jest.fn(),
+    changeShippingLineWithCode: jest.fn(),
 }));
 
 const getShippingAddressMock = mocked(getShippingAddress, true);
@@ -28,6 +34,8 @@ const getBillingAddressMock = mocked(getBillingAddress, true);
 const validateAddressMock = mocked(validateAddress, true);
 const batchRequestMock = mocked(batchRequest, true);
 const validateBatchResponseMock = mocked(validateBatchResponse, true);
+const getShippingMock = mocked(getShipping, true);
+const changeShippingLineWithCodeMock = mocked(changeShippingLineWithCode, true);
 
 /*
  * Real store, real reducers, real validateAddressFunction / batchRequestOnePage and the real shipping lines hook:
@@ -39,8 +47,9 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
     let libraryShipping: object;
     let libraryBilling: object;
     let store: Store;
+    let normalizePostal: string | null = null;
 
-    const makeStore = (shipping: object, flags = true) => {
+    const makeStore = (shipping: object, flags = true, shippingState?: object) => {
         const state = {
             ...stateMock,
             errors: [],
@@ -48,8 +57,8 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
             isValid: {...stateMock.isValid, batchPostShippingAddress: flags, batchPostBillingAddress: flags},
             data: {
                 ...stateMock.data,
-                initial_data: {...stateMock.data.initial_data, requires_shipping: true},
-                application_state: {...stateMock.data.application_state, addresses: {shipping, billing: shipping}},
+                initial_data: {...stateMock.data.initial_data, requires_shipping: true, general_settings: {...stateMock.data.initial_data.general_settings, checkout_process: {...stateMock.data.initial_data.general_settings.checkout_process, tax_shipping: false}}},
+                application_state: {...stateMock.data.application_state, addresses: {shipping, billing: shipping}, ...(shippingState ? {shipping: {...stateMock.data.application_state.shipping, ...shippingState}} : {})},
             },
         };
         return createStore(RootReducer, state as never, applyMiddleware(thunkMiddleware));
@@ -81,21 +90,26 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
     beforeEach(() => {
         jest.resetAllMocks();
         clearAddressAttempted();
+        clearAddressPosted();
         libraryShipping = {...addressA};
         libraryBilling = {...addressA};
         getShippingAddressMock.mockImplementation(() => libraryShipping as never);
         getBillingAddressMock.mockImplementation(() => libraryBilling as never);
         validateAddressMock.mockResolvedValue({...baseReturnObject, success: true});
+        normalizePostal = null;
         batchRequestMock.mockImplementation(async (requests) => {
             requests.forEach(request => {
+                // Bold answers with its own copy of the address, which it may normalize
+                const stored = {...(request.payload as object), ...(normalizePostal ? {postal_code: normalizePostal} : {})};
                 if (request.apiType === 'setShippingAddress') {
-                    libraryShipping = request.payload as object;
+                    libraryShipping = stored;
                 }
                 if (request.apiType === 'setBillingAddress') {
-                    libraryBilling = request.payload as object;
+                    libraryBilling = stored;
                 }
             });
-            return {...baseReturnObject, success: true, response: {data: []}};
+            const endpoints: {[key: string]: string} = {setShippingAddress: '/addresses/shipping', setBillingAddress: '/addresses/billing'};
+            return {...baseReturnObject, success: true, response: {data: requests.map(request => ({endpoint: endpoints[request.apiType] ?? '/other', status_code: 200, method: 'POST'}))}} as never;
         });
         // stands in for handleBatchSuccess('/shipping_lines'), which is what clears the shipping lines loader
         validateBatchResponseMock.mockImplementation(async (dispatch) => {
@@ -216,5 +230,72 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
         await runGuard();
 
         expect(validateAddressMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('N1: waits for the default shipping line change (change call, taxes, summary) that the batch response starts', async () => {
+        let lineChangeDone = false;
+        // Bold's selected line is still the old one; the batch brought new lines and the default line differs
+        getShippingMock.mockReturnValue({selected_shipping: {id: 'old', code: 'old', amount: 100}} as never);
+        changeShippingLineWithCodeMock.mockImplementation(() => new Promise(resolve => {
+            setTimeout(() => {
+                lineChangeDone = true;
+                resolve({...baseReturnObject, success: true});
+            }, 400);
+        }));
+        // stands in for handleBatchSuccess('/shipping_lines'): setDefaultShippingLine posts the line un-awaited, then the loader is cleared
+        validateBatchResponseMock.mockImplementation(async (dispatch) => {
+            dispatch(postShippingLines);
+            dispatch(actionSetLoader('shippingLines', false));
+        });
+        store = makeStore(addressA, false, {selected_shipping: {id: 'new', code: 'new', amount: 250}});
+        mountHook();
+        await afterEarlierPostEditStreet();
+
+        const result = await runGuard();
+
+        expect(changeShippingLineWithCodeMock).toHaveBeenCalledTimes(1);
+        expect(lineChangeDone).toBe(true);
+        expect(result).toStrictEqual({ok: true, revalidated: true});
+    });
+
+    describe('I4: Bold normalizes the stored address after the post', () => {
+        test('the guard settles without waiting out the timeout, and a second Complete order does not revalidate', async () => {
+            normalizePostal = 'ny 10001';
+            store = makeStore(addressA, false);
+            mountHook();
+            await afterEarlierPostEditStreet();
+            const started = Date.now();
+
+            const result = await runGuard();
+
+            expect(result).toStrictEqual({ok: true, revalidated: true});
+            expect(Date.now() - started).toBeLessThan(5000);
+            expect((libraryShipping as {postal_code: string}).postal_code).toBe('ny 10001');
+            expect(validateAddressMock).toHaveBeenCalledTimes(1);
+
+            // the redux address still differs from Bold's copy, but is what Bold accepted: nothing pending
+            expect(await runGuard()).toStrictEqual({ok: true, revalidated: false});
+            expect(validateAddressMock).toHaveBeenCalledTimes(1);
+            expect(batchRequestMock).toHaveBeenCalledTimes(1);
+        });
+
+        test('an address Bold no longer holds as it was is pending again (its copy changed since)', async () => {
+            normalizePostal = 'ny 10001';
+            store = makeStore(addressA, false);
+            mountHook();
+            await afterEarlierPostEditStreet();
+            await runGuard();
+
+            libraryShipping = {...addressA, address_line_1: 'changed elsewhere'};
+
+            const nowSpy = jest.spyOn(Date, 'now');
+            nowSpy.mockReturnValueOnce(0).mockReturnValue(60000);
+            const result = await runGuard();
+            nowSpy.mockRestore();
+
+            // it revalidated (the posted memory no longer applies)
+            expect(result?.revalidated).toBe(true);
+            expect(validateAddressMock).toHaveBeenCalledTimes(2);
+        });
     });
 });

@@ -1,4 +1,5 @@
 import {IAddress} from '@boldcommerce/checkout-frontend-library';
+import {compareAddresses} from 'src/utils/compareAddresses';
 
 const TRACKED_FIELDS = [
     'first_name', 'last_name', 'business_name', 'address_line_1', 'address_line_2', 'city',
@@ -30,4 +31,31 @@ export function clearAddressAttempted(type?: string): void {
     } else {
         Object.keys(lastAttempted).forEach(key => delete lastAttempted[key]);
     }
+}
+
+/*
+ * What we last posted successfully, and what Bold's copy looked like right after. Bold may normalize an address in its
+ * answer ('t2p1j9' -> 'T2P 1J9'), so redux can never equal the library copy again: the address counts as held by Bold when
+ * redux equals what was posted and Bold's copy has not changed since.
+ */
+const lastPosted: {[type: string]: {posted: Partial<IAddress>, libraryAfter: Partial<IAddress>}} = {};
+
+export function markAddressPosted(type: string, posted: Partial<IAddress>, libraryAfter: Partial<IAddress>): void {
+    lastPosted[type] = {posted: {...posted}, libraryAfter: {...libraryAfter}};
+}
+
+export function clearAddressPosted(type?: string): void {
+    if (type) {
+        delete lastPosted[type];
+    } else {
+        Object.keys(lastPosted).forEach(key => delete lastPosted[key]);
+    }
+}
+
+export function isAddressHeldByBold(type: string, address: Partial<IAddress>, libraryAddress: Partial<IAddress>): boolean {
+    if (compareAddresses(address, libraryAddress)) {
+        return true;
+    }
+    const record = lastPosted[type];
+    return !!record && compareAddresses(address, record.posted) && compareAddresses(libraryAddress, record.libraryAfter);
 }

@@ -2,8 +2,13 @@ import {Dispatch} from 'redux';
 import {IOrderInitialization} from 'src/types';
 import {
     batchRequest,
+    getBillingAddress,
+    getShippingAddress,
+    IApiBatchResponse,
     IBatchableRequest
 } from '@boldcommerce/checkout-frontend-library';
+import {Constants} from 'src/constants';
+import {markAddressPosted} from 'src/utils';
 import {
     getPayloadForPostBillingAddress,
     getPayloadForPostShippingAddress,
@@ -20,8 +25,11 @@ export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPost
 
         //post shipping address
         const postShippingPayload = getPayloadForPostShippingAddress(dispatch, getState);
+        let postedShipping: IBatchableRequest | null = null;
+        let postedBilling: IBatchableRequest | null = null;
         if (batchPostShippingAddress && postShippingPayload) {
             batch.push(postShippingPayload);
+            postedShipping = postShippingPayload;
             hasShippingRequest = true;
         }
 
@@ -33,6 +41,7 @@ export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPost
         const postBillingPayload = getPayloadForPostBillingAddress(dispatch, getState);
         if (batchPostBillingAddress && postBillingPayload) {
             batch.push(postBillingPayload);
+            postedBilling = postBillingPayload;
         }
 
         //get shipping lines and set default shipping line
@@ -49,6 +58,15 @@ export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPost
 
         if (batch.length > 0) {
             await batchRequest(batch).then( async (response) => {
+                // remember what Bold accepted, and its copy right after: Bold may normalize the address it stores
+                const subRequests = (response.response as IApiBatchResponse | undefined)?.data ?? [];
+                const accepted = (endpoint: string) => subRequests.some(sub => (sub as {endpoint?: string}).endpoint === endpoint && sub.status_code === 200);
+                if (postedShipping && accepted('/addresses/shipping')) {
+                    markAddressPosted(Constants.SHIPPING, postedShipping.payload as never, getShippingAddress());
+                }
+                if (postedBilling && accepted('/addresses/billing')) {
+                    markAddressPosted(Constants.BILLING, postedBilling.payload as never, getBillingAddress());
+                }
                 await (validateBatchResponse(dispatch, getState, response)).then(() => {
                     if(hasShippingRequest){
                         dispatch(actionSetAppStateValid('taxesGenerated', true));

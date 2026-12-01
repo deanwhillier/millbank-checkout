@@ -3,8 +3,8 @@ import {IOrderInitialization} from 'src/types';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
 import {actionSetAppStateValid} from 'src/action';
-import {compareAddresses, displayDefaultFlashError, markAddressAttempted, clearAddressAttempted} from 'src/utils';
-import {validateBillingAddress, validateShippingAddress} from 'src/library';
+import {displayDefaultFlashError, markAddressAttempted, clearAddressAttempted, isAddressHeldByBold} from 'src/utils';
+import {isShippingLineChangeInFlight, validateBillingAddress, validateShippingAddress} from 'src/library';
 
 const POLL_INTERVAL_MS = 100;
 const POST_TIMEOUT_MS = 15000;
@@ -17,10 +17,10 @@ export interface IAddressGuardResult {
 function getPendingTypes(state: IOrderInitialization): Array<string> {
     const {addresses} = state.data.application_state;
     const pending: Array<string> = [];
-    if (!compareAddresses(addresses.shipping, getShippingAddress())) {
+    if (!isAddressHeldByBold(Constants.SHIPPING, addresses.shipping, getShippingAddress())) {
         pending.push(Constants.SHIPPING);
     }
-    if (state.appSetting.billingType === Constants.SHIPPING_DIFFERENT && !compareAddresses(addresses.billing, getBillingAddress())) {
+    if (state.appSetting.billingType === Constants.SHIPPING_DIFFERENT && !isAddressHeldByBold(Constants.BILLING, addresses.billing, getBillingAddress())) {
         pending.push(Constants.BILLING);
     }
     return pending;
@@ -86,7 +86,8 @@ export async function validateAddressesBeforeOrder(dispatch: Dispatch, getState:
 
     // the batch post runs from the shipping lines hook: wait until Bold holds the address and the lines and taxes are refreshed
     const start = Date.now();
-    const settled = (): boolean => getPendingTypes(getState()).length === 0 && !getState().isLoading.shippingLines;
+    // also the default shipping line change that the batch response starts (change call, taxes, summary refresh)
+    const settled = (): boolean => getPendingTypes(getState()).length === 0 && !getState().isLoading.shippingLines && !isShippingLineChangeInFlight();
     while (!hasBlockingErrors(getState()) && !settled() && Date.now() - start < POST_TIMEOUT_MS) {
         await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
     }

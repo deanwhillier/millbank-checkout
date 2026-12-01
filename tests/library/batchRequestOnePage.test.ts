@@ -9,6 +9,7 @@ import {
 } from 'src/library';
 import {actionSetAppStateValid, actionSetButtonDisable, actionSetLoader} from 'src/action';
 import {apiTypeKeys, baseReturnObject, batchRequest, IBatchableRequest} from '@boldcommerce/checkout-frontend-library';
+import {clearAddressPosted, isAddressHeldByBold} from 'src/utils';
 
 jest.mock('src/action');
 jest.mock('src/library/validateBatchResponse');
@@ -94,4 +95,39 @@ describe('testing batchRequestOnePage', () => {
             expect(batchRequestMock).toHaveBeenCalledTimes(0);
         });
     });
+
+    test('remembers the posted addresses when Bold accepted them, so a normalized copy still counts as held', async () => {
+        clearAddressPosted();
+        const newStateMock = {...stateMock};
+        newStateMock.data.initial_data.requires_shipping = true;
+        getState.mockReturnValue(newStateMock);
+        const shipping = {first_name: 'A', address_line_1: '1 Main St', postal_code: 't2p1j9'};
+        getPayloadForPostShippingAddressMock.mockReturnValue({apiType: apiTypeKeys.setShippingAddress, payload: shipping} as unknown as IBatchableRequest);
+        getPayloadForPostBillingAddressMock.mockReturnValue(null);
+        getPayloadForGetShippingLinesMock.mockReturnValue(null);
+        getPayloadForGenerateTaxesMock.mockReturnValue(null);
+        batchRequestMock.mockReturnValue(Promise.resolve({...successReturnObject, response: {data: [{endpoint: '/addresses/shipping', status_code: 200, method: 'POST'}]}} as never));
+
+        await batchRequestOnePage(true, false, true)(dispatch, getState);
+
+        // the library copy right after the post is {} in this test; redux equals what was posted
+        expect(isAddressHeldByBold('shipping', shipping, {})).toBe(true);
+        expect(isAddressHeldByBold('billing', shipping, {})).toBe(false);
+    });
+
+    test('does not remember an address whose post was not accepted', async () => {
+        clearAddressPosted();
+        getState.mockReturnValue(stateMock);
+        const shipping = {first_name: 'A', address_line_1: '1 Main St', postal_code: 't2p1j9'};
+        getPayloadForPostShippingAddressMock.mockReturnValue({apiType: apiTypeKeys.setShippingAddress, payload: shipping} as unknown as IBatchableRequest);
+        getPayloadForPostBillingAddressMock.mockReturnValue(null);
+        getPayloadForGetShippingLinesMock.mockReturnValue(null);
+        getPayloadForGenerateTaxesMock.mockReturnValue(null);
+        batchRequestMock.mockReturnValue(Promise.resolve({...successReturnObject, success: false, response: {data: [{endpoint: '/addresses/shipping', status_code: 422, method: 'POST'}]}} as never));
+
+        await batchRequestOnePage(true, false, true)(dispatch, getState);
+
+        expect(isAddressHeldByBold('shipping', shipping, {})).toBe(false);
+    });
+
 });
