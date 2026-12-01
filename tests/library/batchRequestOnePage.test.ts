@@ -130,4 +130,20 @@ describe('testing batchRequestOnePage', () => {
         expect(isAddressHeldByBold('shipping', shipping, {})).toBe(false);
     });
 
+
+    test.each([201, 204])('records the posted address when Bold answers the sub-request with %s', async (statusCode) => {
+        clearAddressPosted();
+        getState.mockReturnValue(stateMock);
+        const shipping = {first_name: 'A', address_line_1: '1 Main St', postal_code: 't2p1j9'};
+        getPayloadForPostShippingAddressMock.mockReturnValue({apiType: apiTypeKeys.setShippingAddress, payload: shipping} as unknown as IBatchableRequest);
+        getPayloadForPostBillingAddressMock.mockReturnValue(null);
+        getPayloadForGetShippingLinesMock.mockReturnValue(null);
+        getPayloadForGenerateTaxesMock.mockReturnValue(null);
+        batchRequestMock.mockReturnValue(Promise.resolve({...successReturnObject, response: {data: [{endpoint: '/addresses/shipping', status_code: statusCode, method: 'POST'}]}} as never));
+
+        await batchRequestOnePage(true, false, true)(dispatch, getState);
+
+        expect(isAddressHeldByBold('shipping', shipping, {})).toBe(true);
+    });
+
 });

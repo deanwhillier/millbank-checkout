@@ -60,7 +60,7 @@ export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPost
             await batchRequest(batch).then( async (response) => {
                 // remember what Bold accepted, and its copy right after: Bold may normalize the address it stores
                 const subRequests = (response.response as IApiBatchResponse | undefined)?.data ?? [];
-                const accepted = (endpoint: string) => subRequests.some(sub => (sub as {endpoint?: string}).endpoint === endpoint && sub.status_code === 200);
+                const accepted = (endpoint: string) => subRequests.some(sub => (sub as {endpoint?: string}).endpoint === endpoint && sub.status_code >= 200 && sub.status_code < 300);
                 if (postedShipping && accepted('/addresses/shipping')) {
                     markAddressPosted(Constants.SHIPPING, postedShipping.payload as never, getShippingAddress());
                 }
