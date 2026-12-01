@@ -219,7 +219,7 @@ describe('testing validateCustomerOnLoad', () => {
     });
 
     test('the in-flight flag is released when the check throws', async () => {
-        getState.mockReturnValue(stateMock);
+        getState.mockReturnValue({...stateMock, overlay: {...stateMock.overlay, shown: true, inverted: true}});
         dispatch.mockImplementation((action) => action === validateAddressesBeforeOrder ? Promise.reject(new Error('boom')) : Promise.resolve(undefined));
         const total: ITotals = {totalSubtotal: 2999, totalFees:0, totalTaxes:0, totalAdditionalFees:0, totalOrder:0, totalPaid:2999, totalDiscounts:0, totalAmountDue:0};
 
@@ -230,6 +230,17 @@ describe('testing validateCustomerOnLoad', () => {
         dispatch.mockImplementation((action) => Promise.resolve(action === validateAddressesBeforeOrder ? {ok: true, revalidated: false} : undefined));
         await callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState);
         expect(processOrderMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('I7: when the guard throws after a fatal error screen was shown, that screen stays', async () => {
+        getState.mockReturnValue({...stateMock, overlay: {...stateMock.overlay, shown: true, inverted: false, header: 'Looks like something went wrong'}});
+        dispatch.mockImplementation((action) => action === validateAddressesBeforeOrder ? Promise.reject(new Error('FatalError')) : Promise.resolve(undefined));
+        const total: ITotals = {totalSubtotal: 2999, totalFees:0, totalTaxes:0, totalAdditionalFees:0, totalOrder:0, totalPaid:2999, totalDiscounts:0, totalAmountDue:0};
+
+        await expect(callEpsProcessOrder(historyMock, total, lifeFields)(dispatch, getState)).rejects.toThrow('FatalError');
+
+        expect(actionShowHideOverlayContent).not.toHaveBeenCalled();
+        expect(processOrderMock).not.toHaveBeenCalled();
     });
 
 });

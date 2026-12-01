@@ -39,7 +39,10 @@ export function callEpsProcessOrder(history: HistoryLocationState, initialTotals
         try {
             guard = await dispatch(validateAddressesBeforeOrder);
         } catch (e) {
-            dispatch(actionShowHideOverlayContent(false));
+            // hide the processing screen (inverted); a fatal error screen the failing call just showed must stay
+            if (getState().overlay?.inverted) {
+                dispatch(actionShowHideOverlayContent(false));
+            }
             throw e;
         } finally {
             addressGuardRunning = false;
