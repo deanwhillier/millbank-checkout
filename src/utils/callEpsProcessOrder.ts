@@ -1,6 +1,7 @@
 import {sendEvents} from 'src/analytics';
 import {actionAddError, actionClearErrors, actionShowHideOverlayContent} from 'src/action';
 import {displayOrderProcessingScreen, processOrder, validateAddressesBeforeOrder, validateLifeFields} from 'src/library';
+import {IAddressGuardResult} from 'src/library/validateAddressesBeforeOrder';
 import {HistoryLocationState} from 'react-router';
 import {Dispatch} from 'redux';
 import {IOrderInitialization, ITokenizePayload, ITotals} from 'src/types';
@@ -11,10 +12,18 @@ import {
     ILifeField
 } from '@boldcommerce/checkout-frontend-library';
 import {isOnlyFlashError} from 'src/utils/isOnlyFlashError';
+import {getTotals} from 'src/utils/getTotals';
 import {retrieveErrorFromResponse} from 'src/utils/retrieveErrorFromResponse';
 
-export function callEpsProcessOrder(history: HistoryLocationState, totals: ITotals, requiredLifeFields: Array<ILifeField>, thankYouPageLifeFields?: Array<ILifeField>, clientSecretToken?: string) {
+let addressGuardRunning = false;
+
+export function callEpsProcessOrder(history: HistoryLocationState, initialTotals: ITotals, requiredLifeFields: Array<ILifeField>, thankYouPageLifeFields?: Array<ILifeField>, clientSecretToken?: string) {
     return async function callEpsProcessOrderThunk(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
+        // Enter in a field or a double click while the addresses are being checked must not start a second order
+        if (addressGuardRunning) {
+            return;
+        }
+        let totals = initialTotals;
         sendEvents('Clicked continue to complete order button', {'category': 'Checkout'});
         let state = getState();
         let appState = state.data.application_state;
@@ -25,13 +34,23 @@ export function callEpsProcessOrder(history: HistoryLocationState, totals: ITota
         dispatch(validateLifeFields(requiredLifeFields, thankYouPageLifeFields));
         dispatch(displayOrderProcessingScreen);
         // an address edited since Bold last accepted it (e.g. its field never blurred) is validated before paying
-        const addressesValid = await dispatch(validateAddressesBeforeOrder);
-        if (!addressesValid) {
+        addressGuardRunning = true;
+        let guard: IAddressGuardResult;
+        try {
+            guard = await dispatch(validateAddressesBeforeOrder);
+        } finally {
+            addressGuardRunning = false;
+        }
+        if (!guard.ok) {
             dispatch(actionShowHideOverlayContent(false));
             return;
         }
         state = getState();
         appState = state.data.application_state;
+        if (guard.revalidated) {
+            // the address change may have changed shipping and taxes since the click: pay what Bold now holds
+            totals = getTotals(appState.line_items, appState.payments, appState.taxes, appState.fees, appState.discounts, appState.order_total);
+        }
         if (totals.totalAmountDue <= 0) {
             dispatch(processOrder(history, totals, requiredLifeFields, thankYouPageLifeFields));
         } else {

@@ -9,7 +9,7 @@ export function useGetErrorByField(field: string, addressType = '', errorType = 
     const error = errors.find(error => ((error.field === field || error.type === errorType) && error.address_type === addressType))
         // an address error that belongs to no input (e.g. field 'address') is shown under the street field, never dropped
         ?? (field === Constants.ADDRESS_ADDRESS_1 && addressType
-            ? errors.find(error => error.address_type === addressType && !isAddressInputField(error.field))
+            ? errors.find(error => error.address_type === addressType && !!error.field && !isAddressInputField(error.field))
             : undefined);
     const languageIso = useAppSelector((state) => state.appSetting.languageIso);
     const language = useGetSupportedLanguageData(languageIso);

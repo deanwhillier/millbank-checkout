@@ -27,7 +27,7 @@ export function useGetFlashErrors(type = 'flash'): Array<IUseGetFlashError> {
                 const flashError: IUseGetFlashError = {message, error};
                 arr.push(flashError);
             } else {
-                if(!error.field && !error.address_type && error.message && type !== 'discountFlash'){
+                if(!error.field && error.message && type !== 'discountFlash'){
                     const flashError: IUseGetFlashError = {message: error.message, error};
                     arr.push(flashError);
                 } else if (error.type === 'life_field' && type !== 'discountFlash') {
@@ -36,7 +36,7 @@ export function useGetFlashErrors(type = 'flash'): Array<IUseGetFlashError> {
                 } else if (!fieldTerms && !error.address_type && error.message && isAddressLevelError(error) && type !== 'discountFlash') {
                     // address-level error with no address to attach it to: show Bold's message
                     arr.push({message: error.message, error});
-                } else if (!fieldTerms && error.address_type && !isAddressInputField(error.field)) {
+                } else if (!fieldTerms && error.address_type && error.field && !isAddressInputField(error.field)) {
                     // shown under the street field by useGetErrorByField, not unhandled
                 } else if (!fieldTerms) {
                     // bugsnag the error if not found in the translation constant.

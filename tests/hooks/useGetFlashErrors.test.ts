@@ -145,6 +145,13 @@ describe('Testing hook useGetFlashErrors', () => {
             expect(result.current).toStrictEqual([{message: overrideMessage, error: addressError('')}]);
         });
 
+        test('L2: a field-less error with an address type still flashes, as before', () => {
+            const fieldless = {...addressError('shipping'), field: ''};
+            useGetErrorsMock.mockReturnValue([fieldless]);
+            const {result} = renderHook(() => useGetFlashErrors());
+            expect(result.current).toStrictEqual([{message: overrideMessage, error: fieldless}]);
+        });
+
         test('with an address type it is left to the street field: not flashed twice and not logged as unhandled', () => {
             useGetErrorsMock.mockReturnValue([addressError('shipping')]);
             const {result} = renderHook(() => useGetFlashErrors());

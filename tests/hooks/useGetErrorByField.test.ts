@@ -110,6 +110,7 @@ describe('Testing useGetErrorByField', () => {
         {errors: addressLevelError, field: 'address_line_1', addressType: 'shipping', type: '', expected: overrideMessage},
         {errors: addressLevelError, field: 'address_line_1', addressType: 'billing', type: '', expected: ''},
         {errors: addressLevelError, field: 'city', addressType: 'shipping', type: '', expected: ''},
+        {errors: [{...addressLevelError[0], field: ''}], field: 'address_line_1', addressType: 'shipping', type: '', expected: ''},
         {errors: inputFieldError, field: 'address_line_1', addressType: 'shipping', type: '', expected: ''},
 
     ];

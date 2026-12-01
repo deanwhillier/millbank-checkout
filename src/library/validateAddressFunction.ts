@@ -2,10 +2,11 @@ import {Dispatch} from 'redux';
 import {IOrderInitialization} from 'src/types';
 import {
     IAddress,
+    httpStatusCode,
     IApiReturnObject,
     validateAddress,
 } from '@boldcommerce/checkout-frontend-library';
-import {handleErrorIfNeeded, isObjectEquals, markAddressAttempted, validateAddressFields} from 'src/utils';
+import {clearAddressAttempted, handleErrorIfNeeded, isObjectEquals, markAddressAttempted, validateAddressFields} from 'src/utils';
 import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {deleteAddress, postAddress} from 'src/library';
 import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader} from 'src/action';
@@ -47,6 +48,10 @@ export function validateAddressFunction(type: string, address: Partial<IAddress>
                     address.phone_number as string,
                     API_RETRY);
                 markAddressAttempted(type, address);
+                if (!response.success && response.error?.status !== httpStatusCode.UNPROCESSABLE_ENTITY) {
+                    // not an answer about the address (5xx, 429, network): let the next blur try again
+                    clearAddressAttempted(type);
+                }
                 handleErrorIfNeeded(response, dispatch, getState, type);
                 const isAddressValidated = response.success;
 
