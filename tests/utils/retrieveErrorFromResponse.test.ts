@@ -329,4 +329,24 @@ describe('Test function retrieveErrorFromResponse', () => {
 
         expect(result).toEqual(expected);
     });
+
+    test('uses error_message as the message when an error has no message (address override)', () => {
+        const text = 'We couldn\'t find this street address.';
+        const response = {
+            response: {errors: [{field: 'address', error_message: text}]},
+        } as unknown as IApiReturnObject;
+
+        expect(retrieveErrorFromResponse(response)).toStrictEqual([{field: 'address', error_message: text, message: text}]);
+    });
+
+    test('uses error_message from the error body too', () => {
+        const text = 'We couldn\'t find this street address.';
+        const response = {
+            response: undefined,
+            error: {body: {errors: [{field: 'address', error_message: text}]}},
+        } as unknown as IApiReturnObject;
+
+        expect(retrieveErrorFromResponse(response)).toStrictEqual([{field: 'address', error_message: text, message: text}]);
+    });
+
 });

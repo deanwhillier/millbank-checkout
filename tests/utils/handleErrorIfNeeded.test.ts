@@ -213,6 +213,18 @@ describe('Test function handleErrorIfNeeded', () => {
             handleErrorIfNeeded(response, dispatchMock, stateMock);
             expect(actionAddErrorMock).toHaveBeenCalledWith(expect.objectContaining({message: expected}));
         });
+
+    test('422 from validate_address with field "address" is added against the address type, with Bold\'s message', () => {
+        const overrideMessage = 'We couldn\'t find this street address. Please check the street number, street name and postal code.';
+        stateMock.mockReturnValue({errors: []});
+        retrieveErrorFromResponseMock.mockReturnValueOnce([{message: overrideMessage, field: 'address', type: 'validation', severity: 'validation', sub_type: ''}]);
+        response.error = {...fetchError, status: httpStatusCode.UNPROCESSABLE_ENTITY};
+        response.response = {} as IApiResponse;
+
+        handleErrorIfNeeded(response, dispatchMock, stateMock, 'shipping');
+
+        expect(actionAddErrorMock).toHaveBeenCalledTimes(1);
+        expect(actionAddErrorMock).toHaveBeenCalledWith(expect.objectContaining({field: 'address', message: overrideMessage, address_type: 'shipping'}));
+    });
+
 });
-
-

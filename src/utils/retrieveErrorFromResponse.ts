@@ -73,5 +73,13 @@ export function retrieveErrorFromResponse(response: IApiReturnObject): Array<IAp
         }
     }
 
+    // some Bold errors (the address override) carry their text in error_message instead of message
+    if (Array.isArray(errors)) {
+        errors = errors.map(e => {
+            const raw = e as unknown as {message?: string, error_message?: string};
+            return !raw.message && raw.error_message ? {...e, message: raw.error_message} : e;
+        });
+    }
+
     return errors;
 }

@@ -132,4 +132,44 @@ describe('testing validateBatchResponse', () => {
 
         expect(handleErrorIfNeededMock).toHaveBeenCalledTimes(1);
     });
+
+    describe('address override on the address post (422)', () => {
+        const overrideMessage = 'We couldn\'t find this street address. Please check the street number, street name and postal code.';
+        const subrequest = (endpoint: string) => ({
+            'errors': [{field: 'address', error_message: overrideMessage}],
+            'status_code': 422,
+            'method': 'POST',
+            endpoint,
+        } as unknown as IApiSubrequestErrorsResponse);
+
+        test('attaches a shipping post error with field address to the shipping address', async () => {
+            const batchResponse : IApiBatchResponse = {data: [subrequest('/addresses/shipping')], application_state: applicationStateMock};
+            await validateBatchResponse(dispatchMock, getStateMock, {...returnObject, success: false, response: batchResponse});
+
+            expect(dispatchMock).toHaveBeenCalledWith(expect.objectContaining({
+                payload: expect.objectContaining({field: 'address', message: overrideMessage, address_type: 'shipping'}),
+            }));
+        });
+
+        test('attaches a billing post error to billing when billing has its own form', async () => {
+            getStateMock.mockReturnValue({...stateMock, appSetting: {...stateMock.appSetting, billingType: 'custom'}});
+            const batchResponse : IApiBatchResponse = {data: [subrequest('/addresses/billing')], application_state: applicationStateMock};
+            await validateBatchResponse(dispatchMock, getStateMock, {...returnObject, success: false, response: batchResponse});
+
+            expect(dispatchMock).toHaveBeenCalledWith(expect.objectContaining({
+                payload: expect.objectContaining({field: 'address', message: overrideMessage, address_type: 'billing'}),
+            }));
+        });
+
+        test('shows a billing post error on shipping when billing is the same as shipping', async () => {
+            getStateMock.mockReturnValue({...stateMock, appSetting: {...stateMock.appSetting, billingType: 'same'}});
+            const batchResponse : IApiBatchResponse = {data: [subrequest('/addresses/billing')], application_state: applicationStateMock};
+            await validateBatchResponse(dispatchMock, getStateMock, {...returnObject, success: false, response: batchResponse});
+
+            expect(dispatchMock).toHaveBeenCalledWith(expect.objectContaining({
+                payload: expect.objectContaining({address_type: 'shipping'}),
+            }));
+        });
+    });
+
 });

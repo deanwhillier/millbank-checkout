@@ -5,6 +5,7 @@ import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {deleteAddress, postAddress, validateAddressFunction} from 'src/library';
 import {initialDataMock, stateMock} from 'src/mocks';
 import {handleErrorIfNeeded} from 'src/utils/handleErrorIfNeeded';
+import {clearAddressAttempted, wasAddressAttempted} from 'src/utils';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/address');
 jest.mock('src/action/appAction');
@@ -221,4 +222,35 @@ describe('testing validateAddressFunction', () => {
         expect(dispatchMock).not.toHaveBeenCalledWith(postAddressReturnedFunctionMock);
         expect(dispatchMock).toHaveBeenCalledWith(deleteAddressReturnedFunctionMock);
     });
+
+    describe('unchanged-address memory (blur without an edit does nothing)', () => {
+        const fetchError = (status: number) => ({status, message: '', name: '', body: undefined, statusText: undefined, metaData: undefined});
+
+        beforeEach(() => {
+            clearAddressAttempted();
+            getStateMock.mockReturnValue(stateMock);
+        });
+
+        test('remembers the address after a success', async () => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: true}));
+            await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
+            expect(wasAddressAttempted(Constants.SHIPPING, shipping)).toBe(true);
+        });
+
+        test('remembers the address after a 422 (an answer about the address)', async () => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: false, error: fetchError(422)}));
+            await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
+            expect(wasAddressAttempted(Constants.SHIPPING, shipping)).toBe(true);
+        });
+
+        test.each([500, 503, 429, 504, 1])('M2: forgets the address after a transient failure (%s), so the next blur retries', async (status) => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: false, error: fetchError(status)}));
+            await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
+            expect(wasAddressAttempted(Constants.SHIPPING, shipping)).toBe(false);
+        });
+    });
+
 });

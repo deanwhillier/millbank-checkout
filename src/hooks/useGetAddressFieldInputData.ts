@@ -12,7 +12,7 @@ import {
 } from 'src/hooks';
 import {IAddressHookProps} from 'src/types';
 import {AddressLabelMapping, Constants, debounceConstants} from 'src/constants';
-import {getTerm} from 'src/utils';
+import {getTerm, noteAddressFieldChange} from 'src/utils';
 
 export function useGetAddressFieldInputData(
     type: string,
@@ -55,12 +55,19 @@ export function useGetAddressFieldInputData(
                 }
             }
 
+            // validation runs on blur; only an autofill burst (2+ fields in one tick) triggers from change
             if (callApiAtOnEvents) {
-                debounceApiCall();
+                noteAddressFieldChange(type, fieldId, debounceApiCall);
             }
         },
-        [type, errorMessage, fieldId]
+        [type, errorMessage, fieldId, callApiAtOnEvents, debounceApiCall]
     );
 
-    return {placeholder, id, name, value, errorMessage, handleChange, dataTestId};
+    const handleBlur = useCallback(() => {
+        if (callApiAtOnEvents) {
+            debounceApiCall();
+        }
+    }, [callApiAtOnEvents, debounceApiCall]);
+
+    return {placeholder, id, name, value, errorMessage, handleChange, handleBlur, dataTestId};
 }

@@ -1,6 +1,7 @@
 import {IAutocompleteData} from 'src/types';
 import {actionUpdateShippingAddressField} from 'src/action';
 import {Constants} from 'src/constants';
+import {validateAddressOnTrigger} from 'src/library';
 import {useDispatch} from 'react-redux';
 import {useCallback} from 'react';
 
@@ -21,6 +22,8 @@ export function useDispatchAutocompleteShippingData(): (dataToDispatch: IAutocom
         dispatch(actionUpdateShippingAddressField(Constants.ADDRESS_COUNTRY, dataToDispatch.country));
         dispatch(actionUpdateShippingAddressField(Constants.ADDRESS_PROVINCE_CODE, dataToDispatch.provinceCode));
         dispatch(actionUpdateShippingAddressField(Constants.ADDRESS_PROVINCE, dataToDispatch.province));
+        // a picked suggestion is a completed address: validate it once (skips if nothing changed)
+        dispatch(validateAddressOnTrigger(Constants.SHIPPING));
     }, [dispatch]);
 
     return dispatchAutocomplateShippingData;

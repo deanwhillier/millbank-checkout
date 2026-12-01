@@ -74,3 +74,7 @@ export * from './getFirstAndLastName';
 export * from './formatShippingAddressGoogle';
 export * from './formatBraintreePaypalPartialShippingAddress';
 export * from './formatBraintreePaypalAddress';
+export * from './addressValidationTracker';
+export * from './isAddressComplete';
+export * from './addressChangeBurst';
+export * from './addressErrorFields';

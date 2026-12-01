@@ -6,6 +6,13 @@ import {generateTaxes, getSummaryStateFromLib} from 'src/library';
 import {actionSetLoaderAndDisableButton} from 'src/action';
 import {API_RETRY} from 'src/constants';
 
+// Shipping line changes still running (the change call, taxes, summary refresh). The Complete order address guard waits on this.
+let shippingLineChangesInFlight = 0;
+
+export function isShippingLineChangeInFlight(): boolean {
+    return shippingLineChangesInFlight > 0;
+}
+
 export async function postShippingLines(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
     const previousShipping: IShipping = getShipping();
     const {data: {application_state: {shipping: {selected_shipping}}}} = getState();
@@ -14,15 +21,20 @@ export async function postShippingLines(dispatch: Dispatch, getState: () => IOrd
     const currentShipping = selected_shipping;
 
     if (!isObjectEquals(previousShipping.selected_shipping, currentShipping) && typeof currentShipping.id === 'string') {
-        const response: IApiReturnObject = await changeShippingLineWithCode(currentShipping.id, currentShipping.code, API_RETRY);
-        handleErrorIfNeeded(response, dispatch, getState);
-        if (tax_shipping && currentShipping.amount !== 0) {
-            await dispatch(generateTaxes);
-        }
-        await dispatch(getSummaryStateFromLib);
-        if (epsBoldPayment && epsBoldPayment.updateOrderTotal) {
-            const {application_state: appState} = getState().data;
-            epsBoldPayment.updateOrderTotal({order_total: appState.order_total});
+        shippingLineChangesInFlight++;
+        try {
+            const response: IApiReturnObject = await changeShippingLineWithCode(currentShipping.id, currentShipping.code, API_RETRY);
+            handleErrorIfNeeded(response, dispatch, getState);
+            if (tax_shipping && currentShipping.amount !== 0) {
+                await dispatch(generateTaxes);
+            }
+            await dispatch(getSummaryStateFromLib);
+            if (epsBoldPayment && epsBoldPayment.updateOrderTotal) {
+                const {application_state: appState} = getState().data;
+                epsBoldPayment.updateOrderTotal({order_total: appState.order_total});
+            }
+        } finally {
+            shippingLineChangesInFlight--;
         }
     }
 

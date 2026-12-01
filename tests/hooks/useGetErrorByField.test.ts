@@ -68,6 +68,28 @@ const emptyMessageError = [
     }
 ];
 
+const overrideMessage = 'We couldn\'t find this street address. Please check the street number, street name and postal code.';
+const addressLevelError = [
+    {
+        field: 'address',
+        type: errorTypes.validation,
+        severity: errorSeverities.validation,
+        sub_type: '',
+        address_type: 'shipping',
+        message: overrideMessage,
+    }
+];
+const inputFieldError = [
+    {
+        field: 'city',
+        type: errorTypes.validation,
+        severity: errorSeverities.validation,
+        sub_type: '',
+        address_type: 'shipping',
+        message: 'city problem',
+    }
+];
+
 jest.mock('src/hooks/rootHooks');
 jest.mock('react-redux', () => ({
     useSelector: jest.fn().mockImplementation(func => func(store))
@@ -84,6 +106,12 @@ describe('Testing useGetErrorByField', () => {
         {errors: shippingRateError, field: errorFields.discounts, addressType: '', type: errorTypes.discount_code_validation, expected: 'Please proceed to shipping page to reapply this discount code'},
         {errors: emptyMessageError, field: errorFields.discounts, addressType: '', type: errorTypes.discount_code_validation, expected: null},
         {errors: errors, field: '', addressType: 'test', type: errorTypes.discount_code_validation, expected: ''},
+        // an address-level error (field 'address') shows Bold's text under the street field of its address type
+        {errors: addressLevelError, field: 'address_line_1', addressType: 'shipping', type: '', expected: overrideMessage},
+        {errors: addressLevelError, field: 'address_line_1', addressType: 'billing', type: '', expected: ''},
+        {errors: addressLevelError, field: 'city', addressType: 'shipping', type: '', expected: ''},
+        {errors: [{...addressLevelError[0], field: ''}], field: 'address_line_1', addressType: 'shipping', type: '', expected: ''},
+        {errors: inputFieldError, field: 'address_line_1', addressType: 'shipping', type: '', expected: ''},
 
     ];
 

@@ -1,0 +1,98 @@
+import {mocked} from 'jest-mock';
+import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
+import {validateAddressOnTrigger, validateBillingAddress, validateShippingAddress} from 'src/library';
+import {clearAddressAttempted} from 'src/utils';
+import {Constants} from 'src/constants';
+import {stateMock} from 'src/mocks';
+
+jest.mock('src/library/validateShippingAddress');
+jest.mock('src/library/validateBillingAddress');
+jest.mock('@boldcommerce/checkout-frontend-library', () => ({
+    ...jest.requireActual('@boldcommerce/checkout-frontend-library'),
+    getShippingAddress: jest.fn(),
+    getBillingAddress: jest.fn(),
+}));
+
+const validateBillingAddressMock = mocked(validateBillingAddress, true);
+const getShippingAddressMock = mocked(getShippingAddress, true);
+const getBillingAddressMock = mocked(getBillingAddress, true);
+
+describe('validateAddressOnTrigger', () => {
+    const dispatch = jest.fn();
+    const getState = jest.fn();
+    const complete = {first_name: 'A', last_name: 'B', address_line_1: '1 Main St', city: 'Town', country_code: 'US', province_code: 'NY', postal_code: '10001'};
+    const makeState = (shipping: object, billingType = 'same') => ({
+        ...stateMock,
+        appSetting: {...stateMock.appSetting, billingType},
+        data: {...stateMock.data, application_state: {...stateMock.data.application_state, addresses: {shipping, billing: {...complete}}}},
+    });
+
+    beforeEach(() => {
+        jest.resetAllMocks();
+        clearAddressAttempted();
+        dispatch.mockResolvedValue(undefined);
+        validateBillingAddressMock.mockReturnValue(jest.fn());
+        getShippingAddressMock.mockReturnValue({} as never);
+        getBillingAddressMock.mockReturnValue({} as never);
+    });
+
+    test('validates a complete, changed shipping address (and billing when the same)', async () => {
+        getState.mockReturnValue(makeState(complete));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).toHaveBeenCalledWith(validateShippingAddress);
+        expect(validateBillingAddressMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not validate billing separately when billing differs', async () => {
+        getState.mockReturnValue(makeState(complete, 'custom'));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).toHaveBeenCalledWith(validateShippingAddress);
+        expect(validateBillingAddressMock).not.toHaveBeenCalled();
+    });
+
+    test('validates a billing address', async () => {
+        getState.mockReturnValue(makeState(complete, 'custom'));
+        await validateAddressOnTrigger(Constants.BILLING)(dispatch, getState);
+        expect(validateBillingAddressMock).toHaveBeenCalledTimes(1);
+        expect(dispatch).not.toHaveBeenCalledWith(validateShippingAddress);
+    });
+
+    test.each(['postal_code', 'province_code', 'city', 'address_line_1'])('does nothing for a partial address (missing %s)', async (field) => {
+        getState.mockReturnValue(makeState({...complete, [field]: ''}));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    test('does nothing when the address was already sent as is', async () => {
+        getState.mockReturnValue(makeState(complete));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        dispatch.mockClear();
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    test('validates again once the address has changed', async () => {
+        getState.mockReturnValue(makeState(complete));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        dispatch.mockClear();
+        getState.mockReturnValue(makeState({...complete, address_line_1: '2 Main St'}));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).toHaveBeenCalledWith(validateShippingAddress);
+    });
+
+    test('does nothing when Bold already holds this address', async () => {
+        getShippingAddressMock.mockReturnValue({...complete} as never);
+        getState.mockReturnValue(makeState(complete));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    test('two triggers at once (autocomplete) validate once', async () => {
+        getState.mockReturnValue(makeState(complete));
+        await Promise.all([
+            validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState),
+            validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState),
+        ]);
+        expect(dispatch.mock.calls.filter(call => call[0] === validateShippingAddress)).toHaveLength(1);
+    });
+});

@@ -1,95 +1,46 @@
 import {renderHook} from '@testing-library/react-hooks';
 import {act} from '@testing-library/react';
-import {useDebouncedValidateAddress, useGetAppSettingData} from 'src/hooks';
+import {useDebouncedValidateAddress} from 'src/hooks';
 import {Constants, debounceConstants} from 'src/constants';
-import {validateBillingAddress, validateShippingAddress} from 'src/library';
+import {validateAddressOnTrigger} from 'src/library';
 import {mocked} from 'jest-mock';
 import {useDispatch} from 'react-redux';
-import {actionSetAppStateValid, actionSetLoader} from 'src/action';
 
 jest.mock('react-redux');
+jest.mock('src/library/validateAddressOnTrigger');
 const useDispatchMock = mocked(useDispatch, true);
-
-jest.mock('src/hooks/useGetAppSettingData');
-jest.mock('src/action');
-jest.mock('src/library/validateBillingAddress');
-const useGetAppSettingDataMock = mocked(useGetAppSettingData, true);
-const actionSetAppStateValidMock = mocked(actionSetAppStateValid, true);
-const actionSetLoaderMock = mocked(actionSetLoader, true);
-const validateBillingAddressMock = mocked(validateBillingAddress, true);
+const validateAddressOnTriggerMock = mocked(validateAddressOnTrigger, true);
 
 describe('Testing hook useDebounceValidateAddress', () => {
     const mockDispatch = jest.fn();
-    const validateBillingAddressThunkMock = jest.fn();
+    const thunkMock = jest.fn();
 
     beforeEach(() => {
         jest.useFakeTimers();
         jest.spyOn(global, 'setTimeout');
         useDispatchMock.mockReturnValue(mockDispatch);
-        mockDispatch.mockReturnValue(Promise.resolve());
-        validateBillingAddressMock.mockReturnValue(validateBillingAddressThunkMock);
+        validateAddressOnTriggerMock.mockReturnValue(thunkMock);
     });
-
 
     afterEach(() => {
         (setTimeout as unknown as jest.SpyInstance).mockRestore?.();
         jest.resetAllMocks();
+        jest.useRealTimers();
     });
 
-    test('rendering the hook properly to validate shipping address with billing different from shipping', async () => {
-        useGetAppSettingDataMock
-            .mockReturnValueOnce(Constants.SHIPPING_DIFFERENT)
-            .mockReturnValueOnce(false);
+    test.each([Constants.SHIPPING, Constants.BILLING])('triggers the %s validation once after the short debounce', (type) => {
+        const {result} = renderHook(() => useDebouncedValidateAddress(type));
 
-        const {result} = renderHook(() => useDebouncedValidateAddress(Constants.SHIPPING));
-
+        act(result.current);
+        act(result.current);
         act(result.current);
         expect(mockDispatch).toBeCalledTimes(0);
         jest.runAllTimers();
-        await Promise.resolve();
 
-        expect(mockDispatch).toBeCalledTimes(2);
-        expect(actionSetAppStateValidMock).toBeCalledTimes(1);
-        expect(mockDispatch).toBeCalledWith(validateShippingAddress);
-
-        expect(setTimeout).toBeCalledWith(expect.any(Function), debounceConstants.DEFAULT_DEBOUNCE_TIME);
+        expect(validateAddressOnTriggerMock).toHaveBeenCalledTimes(1);
+        expect(validateAddressOnTriggerMock).toHaveBeenCalledWith(type);
+        expect(mockDispatch).toHaveBeenCalledTimes(1);
+        expect(mockDispatch).toHaveBeenCalledWith(thunkMock);
+        expect(setTimeout).toBeCalledWith(expect.any(Function), debounceConstants.SHORTER_DEBOUNCE_TIME);
     });
-
-    test('rendering the hook properly to validate shipping address with billing same as shipping', async () => {
-        useGetAppSettingDataMock
-            .mockReturnValueOnce(Constants.SHIPPING_SAME)
-            .mockReturnValueOnce(true);
-
-        const {result} = renderHook(() => useDebouncedValidateAddress(Constants.SHIPPING));
-
-        act(result.current);
-        expect(mockDispatch).toBeCalledTimes(0);
-        jest.runAllTimers();
-        await Promise.resolve();
-
-        expect(mockDispatch).toBeCalledTimes(6);
-        expect(mockDispatch).toBeCalledWith(validateShippingAddress);
-        expect(validateBillingAddressMock).toHaveBeenCalledTimes(1);
-        expect(actionSetAppStateValidMock).toBeCalledTimes(3);
-        expect(actionSetLoaderMock).toBeCalledTimes(1);
-
-        expect(setTimeout).toBeCalledWith(expect.any(Function), debounceConstants.DEFAULT_DEBOUNCE_TIME);
-    });
-
-
-    test('rendering the hook properly to validate billing address', async () => {
-        const {result} = renderHook(() => useDebouncedValidateAddress(Constants.BILLING));
-
-        act(result.current);
-        expect(mockDispatch).toBeCalledTimes(0);
-        jest.runAllTimers();
-        await Promise.resolve();
-
-        expect(mockDispatch).toBeCalledTimes(2);
-        expect(actionSetAppStateValidMock).toBeCalledTimes(1);
-        expect(validateBillingAddressMock).toHaveBeenCalledTimes(1);
-
-        expect(setTimeout).toBeCalledWith(expect.any(Function), debounceConstants.DEFAULT_DEBOUNCE_TIME);
-    });
-
 });

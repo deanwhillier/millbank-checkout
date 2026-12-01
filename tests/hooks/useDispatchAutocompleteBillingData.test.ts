@@ -1,6 +1,10 @@
 import {renderHook, act} from '@testing-library/react-hooks';
 import {useDispatchAutocompleteBillingData} from 'src/hooks';
 import {IAutocompleteData} from 'src/types';
+import {validateAddressOnTrigger} from 'src/library';
+import {Constants} from 'src/constants';
+
+jest.mock('src/library/validateAddressOnTrigger');
 
 const mockDispatch = jest.fn();
 jest.mock('react-redux', () => ({
@@ -13,10 +17,10 @@ describe('Testing hook useDispatchAutocompleteBillingData', () => {
     });
 
     const autocompleteDataSet = [
-        {numCalls: 7, autocompleteData: {address1: 'test'} as IAutocompleteData},
-        {numCalls: 8, autocompleteData: {address1: 'test', address2: 'test2'} as IAutocompleteData},
-        {numCalls: 8, autocompleteData: {address1: 'test', company: 'test2'} as IAutocompleteData},
-        {numCalls: 9, autocompleteData: {address1: 'test', address2: 'test2', company: 'test3'} as IAutocompleteData},
+        {numCalls: 8, autocompleteData: {address1: 'test'} as IAutocompleteData},
+        {numCalls: 9, autocompleteData: {address1: 'test', address2: 'test2'} as IAutocompleteData},
+        {numCalls: 9, autocompleteData: {address1: 'test', company: 'test2'} as IAutocompleteData},
+        {numCalls: 10, autocompleteData: {address1: 'test', address2: 'test2', company: 'test3'} as IAutocompleteData},
     ];
 
     test.each(autocompleteDataSet)(
@@ -30,4 +34,15 @@ describe('Testing hook useDispatchAutocompleteBillingData', () => {
 
             expect(mockDispatch).toBeCalledTimes(numCalls);
         });
+    test('validates the address once after the fields are filled', () => {
+        const {result} = renderHook(() => useDispatchAutocompleteBillingData());
+
+        act(() => {
+            result.current({address1: 'test'} as IAutocompleteData);
+        });
+
+        expect(validateAddressOnTrigger).toHaveBeenCalledTimes(1);
+        expect(validateAddressOnTrigger).toHaveBeenCalledWith(Constants.BILLING);
+    });
+
 });

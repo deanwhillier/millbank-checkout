@@ -1,6 +1,6 @@
 import {useAppSelector} from 'src/hooks/rootHooks';
 import {useGetErrors, useGetSupportedLanguageData} from 'src/hooks';
-import {getErrorTerm, getLanguageBlob, logError} from 'src/utils';
+import {getErrorTerm, getLanguageBlob, isAddressInputField, isAddressLevelError, logError} from 'src/utils';
 import {Constants, errorsTerms} from 'src/constants';
 import {IErrorTerm, IMetadata, IMetadataList, IUseGetFlashError} from 'src/types';
 import {useMemo} from 'react';
@@ -33,6 +33,11 @@ export function useGetFlashErrors(type = 'flash'): Array<IUseGetFlashError> {
                 } else if (error.type === 'life_field' && type !== 'discountFlash') {
                     const flashError: IUseGetFlashError = {message: error.message, error};
                     arr.push(flashError);
+                } else if (!fieldTerms && !error.address_type && error.message && isAddressLevelError(error) && type !== 'discountFlash') {
+                    // address-level error with no address to attach it to: show Bold's message
+                    arr.push({message: error.message, error});
+                } else if (!fieldTerms && error.address_type && error.field && !isAddressInputField(error.field)) {
+                    // shown under the street field by useGetErrorByField, not unhandled
                 } else if (!fieldTerms) {
                     // bugsnag the error if not found in the translation constant.
                     const unhandledError = new Error(error.message);

@@ -63,3 +63,5 @@ export * from './setDefaultShippingLine';
 export * from './setShippingLineAsValid';
 export * from './syncEmailNoteAttribute';
 export * from './notifyOrderComplete';
+export * from './validateAddressOnTrigger';
+export * from './validateAddressesBeforeOrder';
