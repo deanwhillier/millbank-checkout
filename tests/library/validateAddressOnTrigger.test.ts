@@ -1,12 +1,14 @@
 import {mocked} from 'jest-mock';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {validateAddressOnTrigger, validateBillingAddress, validateShippingAddress} from 'src/library';
-import {clearAddressAttempted, clearAddressRejected, markAddressRejected} from 'src/utils';
+import {clearAddressAttempted, clearAddressRejected, markAddressRejected, wasAddressRejected} from 'src/utils';
+import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader} from 'src/action';
 import {Constants} from 'src/constants';
 import {stateMock} from 'src/mocks';
 
 jest.mock('src/library/validateShippingAddress');
 jest.mock('src/library/validateBillingAddress');
+jest.mock('src/action');
 jest.mock('@boldcommerce/checkout-frontend-library', () => ({
     ...jest.requireActual('@boldcommerce/checkout-frontend-library'),
     getShippingAddress: jest.fn(),
@@ -16,6 +18,9 @@ jest.mock('@boldcommerce/checkout-frontend-library', () => ({
 const validateBillingAddressMock = mocked(validateBillingAddress, true);
 const getShippingAddressMock = mocked(getShippingAddress, true);
 const getBillingAddressMock = mocked(getBillingAddress, true);
+const actionRemoveErrorByAddressTypeMock = mocked(actionRemoveErrorByAddressType, true);
+const actionSetAppStateValidMock = mocked(actionSetAppStateValid, true);
+const actionSetLoaderMock = mocked(actionSetLoader, true);
 
 describe('validateAddressOnTrigger', () => {
     const dispatch = jest.fn();
@@ -88,12 +93,28 @@ describe('validateAddressOnTrigger', () => {
         expect(dispatch).not.toHaveBeenCalled();
     });
 
-    test('validates an address Bold holds when the last validation was rejected (corrected back)', async () => {
+    test('an address Bold holds after a rejection: clears the error and marks valid, without validating, a loader or batch flags', async () => {
         getShippingAddressMock.mockReturnValue({...complete} as never);
         getState.mockReturnValue(makeState(complete));
         markAddressRejected(Constants.SHIPPING);
         await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
-        expect(dispatch).toHaveBeenCalledWith(validateShippingAddress);
+        expect(dispatch).not.toHaveBeenCalledWith(validateShippingAddress);
+        expect(actionRemoveErrorByAddressTypeMock).toHaveBeenCalledWith(Constants.SHIPPING);
+        expect(actionSetAppStateValidMock).toHaveBeenCalledWith('shippingAddress', true);
+        expect(actionSetAppStateValidMock).toHaveBeenCalledWith('updatedShippingAddress', true);
+        expect(actionSetAppStateValidMock).not.toHaveBeenCalledWith('batchPostShippingAddress', expect.anything());
+        expect(actionSetLoaderMock).not.toHaveBeenCalled();
+        expect(wasAddressRejected(Constants.SHIPPING)).toBe(false);
+    });
+
+    test('same for billing', async () => {
+        getBillingAddressMock.mockReturnValue({...complete} as never);
+        getState.mockReturnValue(makeState(complete, 'custom'));
+        markAddressRejected(Constants.BILLING);
+        await validateAddressOnTrigger(Constants.BILLING)(dispatch, getState);
+        expect(validateBillingAddressMock).not.toHaveBeenCalled();
+        expect(actionSetAppStateValidMock).toHaveBeenCalledWith('billingAddress', true);
+        expect(actionRemoveErrorByAddressTypeMock).toHaveBeenCalledWith(Constants.BILLING);
     });
 
     test('a rejection of billing does not lift the held shortcut for shipping', async () => {
