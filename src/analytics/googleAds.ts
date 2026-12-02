@@ -103,6 +103,19 @@ function clearGoogleAdsUserData(userData: UserData): void {
     }
 }
 
+/**
+ * Whether the shopper has granted advertising consent in Termly. Only a strict `true` counts: Termly missing,
+ * not loaded yet, throwing or answering in an unexpected shape all mean "no consent". Customer data
+ * (user_data) is only sent to Google when this is true; the conversion itself is sent either way.
+ */
+export function hasAdvertisingConsent(): boolean {
+    try {
+        return window.Termly?.getConsentState?.()?.advertising === true;
+    } catch (e) {
+        return false;
+    }
+}
+
 export function orderCompleteForGoogleAds(
     customer: ICustomer,
     addresses: IAddressType,
@@ -118,8 +131,9 @@ export function orderCompleteForGoogleAds(
             return;
         }
 
-        // Skip an empty user_data object; the conversion itself is still sent.
-        const userData = formatGoogleAdsUserData(customer, addresses);
+        // Customer data goes to Google only with advertising consent; an empty object is skipped too.
+        // The conversion itself is still sent in every case.
+        const userData = hasAdvertisingConsent() ? formatGoogleAdsUserData(customer, addresses) : {};
         const hasUserData = Object.keys(userData).length > 0;
         if (hasUserData) {
             window['gtag']('set', 'user_data', userData);

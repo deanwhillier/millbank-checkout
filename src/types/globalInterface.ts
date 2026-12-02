@@ -34,6 +34,7 @@ declare global {
         enableConsole: boolean,
         fbq?: IFbq,
         GOOGLE_ADS?: {id?: string, signupLabel?: string, purchaseLabel?: string},
+        Termly?: {getConsentState?: () => {advertising?: boolean} | undefined},
         /* eslint-disable  @typescript-eslint/no-explicit-any */
         [key:string]: any,
     }

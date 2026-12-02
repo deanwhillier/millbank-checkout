@@ -68,10 +68,12 @@ describe('Google Ads purchase conversion', () => {
         window['google_analytics_tracking_id'] = 'G-TEST';
         window['google_analytics_is_customized'] = undefined;
         window.GOOGLE_ADS = {id: 'AW-TEST', signupLabel: 'signup-label', purchaseLabel: 'test-label'};
+        window.Termly = {getConsentState: () => ({advertising: true})};
     });
 
     afterEach(() => {
         delete window.GOOGLE_ADS;
+        delete window.Termly;
         delete window['gtag'];
         delete window['google_analytics_tracking_id'];
     });
@@ -201,6 +203,61 @@ describe('Google Ads purchase conversion', () => {
                 currency: 'CAD',
                 transaction_id: 'order-123',
             }]);
+        });
+
+        describe('advertising consent (Termly)', () => {
+            const conversionOnly = () => {
+                expect(gtagMock).toHaveBeenCalledTimes(1);
+                expect(gtagMock.mock.calls[0]).toEqual(['event', 'conversion', {
+                    send_to: 'AW-TEST/test-label',
+                    value: 90,
+                    currency: 'CAD',
+                    transaction_id: 'order-123',
+                }]);
+            };
+
+            beforeEach(() => {
+                jest.useFakeTimers();
+                window.dataLayer = [];
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+                delete window.dataLayer;
+            });
+
+            test('granted: user_data, conversion with callback, and the clearing timer', () => {
+                run();
+                expect(gtagMock.mock.calls.map(c => c[1])).toEqual(['user_data', 'conversion']);
+                expect(gtagMock.mock.calls[1][2].event_callback).toEqual(expect.any(Function));
+                expect(jest.getTimerCount()).toBe(1);
+            });
+
+            test('denied: conversion only, no user_data, no timer', () => {
+                window.Termly = {getConsentState: () => ({advertising: false})};
+                run();
+                conversionOnly();
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            const throwing = () => {
+                throw new Error('not ready');
+            };
+            test.each<[string, unknown]>([
+                ['Termly absent', undefined],
+                ['getConsentState missing', {}],
+                ['getConsentState throws', {getConsentState: throwing}],
+                ['returns undefined', {getConsentState: () => undefined}],
+                ['advertising missing', {getConsentState: () => ({})}],
+                ['advertising is the string "true"', {getConsentState: () => ({advertising: 'true'})}],
+                ['advertising is 1', {getConsentState: () => ({advertising: 1})}],
+                ['returns a non-object', {getConsentState: () => 'granted'}],
+            ])('%s: conversion only, no user_data, no timer', (_name, termly) => {
+                window.Termly = termly as typeof window.Termly;
+                run();
+                conversionOnly();
+                expect(jest.getTimerCount()).toBe(0);
+            });
         });
 
         describe('clearing user data after sending', () => {
