@@ -220,19 +220,29 @@ describe('Google Ads purchase conversion', () => {
                 delete window.dataLayer;
             });
 
-            test('user data stays queued until the conversion callback fires, then is removed', () => {
-                const other = {event: 'other', foo: 'bar'};
-                window.dataLayer.push(other);
+            test('user data stays queued until the conversion callback fires, then its entry is replaced in place', () => {
+                const before = {event: 'before', foo: 'bar'};
+                const after = {event: 'after'};
+                window.dataLayer.push(before);
                 run();
-                expect(queued('user_data')).toHaveLength(1);
-                const callback = gtagMock.mock.calls[1][2].event_callback;
-                callback();
-                expect(queued('user_data')).toHaveLength(0);
-                expect(queued('conversion')).toHaveLength(1);
-                expect(window.dataLayer).toContain(other);
-                expect(other).toEqual({event: 'other', foo: 'bar'});
+                window.dataLayer.push(after);
+                const lengthBefore = window.dataLayer.length;
                 const userData = gtagMock.mock.calls[0][2];
-                expect(userData).toEqual({});
+                const snapshot = JSON.parse(JSON.stringify(userData));
+                const index = window.dataLayer.findIndex(e => (e as unknown as ArrayLike<unknown>)[1] === 'user_data');
+                expect(queued('user_data')).toHaveLength(1);
+
+                gtagMock.mock.calls[1][2].event_callback();
+
+                expect(queued('user_data')).toHaveLength(0);
+                expect(window.dataLayer).toHaveLength(lengthBefore);
+                expect(window.dataLayer[index]).toEqual({});
+                expect(queued('conversion')).toHaveLength(1);
+                expect(window.dataLayer[0]).toBe(before);
+                expect(window.dataLayer[lengthBefore - 1]).toBe(after);
+                expect(before).toEqual({event: 'before', foo: 'bar'});
+                expect(userData).toEqual(snapshot);
+                expect(userData.email).toBe('test.user@example.com');
             });
 
             test('fallback timeout clears when the callback never fires', () => {

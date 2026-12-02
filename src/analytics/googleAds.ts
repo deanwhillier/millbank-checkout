@@ -82,24 +82,22 @@ export function getGoogleAdsConversionValue(lineItems: Array<ILineItem>, discoun
 export const GOOGLE_ADS_CLEAR_TIMEOUT_MS = 5000;
 
 /**
- * Removes the queued `set user_data` entry we pushed (matched by reference) from window.dataLayer,
- * and empties the object, so the customer details do not stay in the page's analytics data.
- * Other dataLayer entries are not touched.
+ * Replaces the queued `set user_data` entry we pushed (matched by reference) in window.dataLayer
+ * with an empty object, so the customer details do not stay in the page's analytics data.
+ * The entry is replaced in place, so the dataLayer length and other indices do not change, and
+ * other entries and our user data object itself are left alone.
  */
 function clearGoogleAdsUserData(userData: UserData): void {
     try {
         const dataLayer = window.dataLayer;
         if (Array.isArray(dataLayer)) {
-            for (let i = dataLayer.length - 1; i >= 0; i--) {
+            for (let i = 0; i < dataLayer.length; i++) {
                 const entry = dataLayer[i] as unknown as ArrayLike<unknown> | null;
                 if (entry && typeof entry === 'object' && entry[0] === 'set' && entry[1] === 'user_data' && entry[2] === userData) {
-                    dataLayer.splice(i, 1);
+                    dataLayer[i] = {};
                 }
             }
         }
-        Object.keys(userData).forEach(key => {
-            delete userData[key];
-        });
     } catch (e) {
         // Analytics must never break the order-complete flow.
     }
@@ -127,8 +125,8 @@ export function orderCompleteForGoogleAds(
             window['gtag']('set', 'user_data', userData);
         }
 
-        // gtag only queues the entries; clear the user data once the conversion has been processed
-        // (event_callback), with a bounded fallback in case the callback never fires.
+        // Clearing waits until the conversion has been processed (event_callback), with a bounded
+        // fallback in case the callback never fires.
         let cleared = false;
         const clearOnce = () => {
             if (cleared) {
