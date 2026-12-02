@@ -2,7 +2,7 @@ import {Dispatch} from 'redux';
 import {IOrderInitialization} from 'src/types';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
-import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader} from 'src/action';
+import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader, actionUpdateBillingAsShipping} from 'src/action';
 import {clearAddressRejected, isAddressComplete, isAddressHeldByBold, markAddressAttempted, wasAddressAttempted, wasAddressRejected} from 'src/utils';
 import {validateBillingAddress, validateShippingAddress} from 'src/library';
 
@@ -31,6 +31,10 @@ export function validateAddressOnTrigger(type: string) {
             if (type === Constants.SHIPPING) {
                 dispatch(actionSetAppStateValid('shippingAddress', true));
                 dispatch(actionSetAppStateValid('updatedShippingAddress', true));
+                if (state.appSetting.billingType === Constants.SHIPPING_SAME) {
+                    // the rejected attempt copied its address into billing; put the corrected one back (no post)
+                    dispatch(actionUpdateBillingAsShipping(address));
+                }
             } else if (type === Constants.BILLING) {
                 dispatch(actionSetAppStateValid('billingAddress', true));
             }

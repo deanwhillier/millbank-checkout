@@ -24,7 +24,7 @@ const validateAddressMock = mocked(validateAddress, true);
 describe('validateAddressOnTrigger: shipping-lines loader after an address is corrected back to the held one', () => {
     const held = {first_name: 'A', last_name: 'B', address_line_1: '1 Main St', city: 'Town', country_code: 'US', province_code: 'NY', postal_code: '10001', country: 'United States', province: 'New York', address_line_2: '', business_name: '', phone_number: ''};
 
-    const makeStore = (billingType: string, shipping: object, billing: object) => {
+    const makeStore = (billingType: string, shipping: Record<string, unknown>, billing: Record<string, unknown>) => {
         const store = createStore(RootReducer, {
             ...stateMock,
             appSetting: {...stateMock.appSetting, isOnePageTheme: true, billingType},
@@ -54,6 +54,18 @@ describe('validateAddressOnTrigger: shipping-lines loader after an address is co
         const state = store.getState();
         expect(state.isLoading.shippingLines).toBeFalsy();
         expect(state.isValid.shippingAddress).toBe(true);
+        expect(validateAddressMock).not.toHaveBeenCalled();
+    });
+
+    test('billing same as shipping: billing in redux is the corrected shipping address, not the rejected one', async () => {
+        getShippingAddressMock.mockReturnValue({...held} as never);
+        getBillingAddressMock.mockReturnValue({...held} as never);
+        const rejectedStreet = {...held, address_line_1: '99 Made Up Rd'};
+        const store = makeStore(Constants.SHIPPING_SAME, held, rejectedStreet);
+        markAddressRejected(Constants.SHIPPING);
+        await store.dispatch(validateAddressOnTrigger(Constants.SHIPPING) as never);
+
+        expect(store.getState().data.application_state.addresses.billing).toEqual(held);
         expect(validateAddressMock).not.toHaveBeenCalled();
     });
 

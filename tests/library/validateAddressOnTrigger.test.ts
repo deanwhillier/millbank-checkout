@@ -26,7 +26,7 @@ describe('validateAddressOnTrigger', () => {
     const dispatch = jest.fn();
     const getState = jest.fn();
     const complete = {first_name: 'A', last_name: 'B', address_line_1: '1 Main St', city: 'Town', country_code: 'US', province_code: 'NY', postal_code: '10001'};
-    const makeState = (shipping: object, billingType = 'same') => ({
+    const makeState = (shipping: Record<string, unknown>, billingType = 'same') => ({
         ...stateMock,
         appSetting: {...stateMock.appSetting, billingType},
         data: {...stateMock.data, application_state: {...stateMock.data.application_state, addresses: {shipping, billing: {...complete}}}},
