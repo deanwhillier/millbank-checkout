@@ -1,7 +1,7 @@
 import {mocked} from 'jest-mock';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {validateAddressOnTrigger, validateBillingAddress, validateShippingAddress} from 'src/library';
-import {clearAddressAttempted} from 'src/utils';
+import {clearAddressAttempted, clearAddressRejected, markAddressRejected} from 'src/utils';
 import {Constants} from 'src/constants';
 import {stateMock} from 'src/mocks';
 
@@ -30,6 +30,7 @@ describe('validateAddressOnTrigger', () => {
     beforeEach(() => {
         jest.resetAllMocks();
         clearAddressAttempted();
+        clearAddressRejected();
         dispatch.mockResolvedValue(undefined);
         validateBillingAddressMock.mockReturnValue(jest.fn());
         getShippingAddressMock.mockReturnValue({} as never);
@@ -83,6 +84,22 @@ describe('validateAddressOnTrigger', () => {
     test('does nothing when Bold already holds this address', async () => {
         getShippingAddressMock.mockReturnValue({...complete} as never);
         getState.mockReturnValue(makeState(complete));
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    test('validates an address Bold holds when the last validation was rejected (corrected back)', async () => {
+        getShippingAddressMock.mockReturnValue({...complete} as never);
+        getState.mockReturnValue(makeState(complete));
+        markAddressRejected(Constants.SHIPPING);
+        await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
+        expect(dispatch).toHaveBeenCalledWith(validateShippingAddress);
+    });
+
+    test('a rejection of billing does not lift the held shortcut for shipping', async () => {
+        getShippingAddressMock.mockReturnValue({...complete} as never);
+        getState.mockReturnValue(makeState(complete));
+        markAddressRejected(Constants.BILLING);
         await validateAddressOnTrigger(Constants.SHIPPING)(dispatch, getState);
         expect(dispatch).not.toHaveBeenCalled();
     });

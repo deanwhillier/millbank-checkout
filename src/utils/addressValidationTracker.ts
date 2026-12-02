@@ -33,6 +33,26 @@ export function clearAddressAttempted(type?: string): void {
     }
 }
 
+// Address types whose last validation was not accepted. While set, the address is validated again even when it equals
+// the one Bold holds: the shopper may have edited it back, and the error and the valid flags still need redoing.
+const rejected: {[type: string]: boolean} = {};
+
+export function markAddressRejected(type: string): void {
+    rejected[type] = true;
+}
+
+export function wasAddressRejected(type: string): boolean {
+    return rejected[type] === true;
+}
+
+export function clearAddressRejected(type?: string): void {
+    if (type) {
+        delete rejected[type];
+    } else {
+        Object.keys(rejected).forEach(key => delete rejected[key]);
+    }
+}
+
 /*
  * What we last posted successfully, and what Bold's copy looked like right after. Bold may normalize an address in its
  * answer ('t2p1j9' -> 'T2P 1J9'), so redux can never equal the library copy again: the address counts as held by Bold when

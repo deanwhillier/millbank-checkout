@@ -5,7 +5,7 @@ import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {deleteAddress, postAddress, validateAddressFunction} from 'src/library';
 import {initialDataMock, stateMock} from 'src/mocks';
 import {handleErrorIfNeeded} from 'src/utils/handleErrorIfNeeded';
-import {clearAddressAttempted, wasAddressAttempted} from 'src/utils';
+import {clearAddressAttempted, clearAddressRejected, markAddressRejected, wasAddressAttempted, wasAddressRejected} from 'src/utils';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/address');
 jest.mock('src/action/appAction');
@@ -250,6 +250,42 @@ describe('testing validateAddressFunction', () => {
             validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: false, error: fetchError(status)}));
             await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
             expect(wasAddressAttempted(Constants.SHIPPING, shipping)).toBe(false);
+        });
+    });
+
+    describe('rejected state (a corrected address must be validated again)', () => {
+        const fetchError = (status: number) => ({status, message: '', name: '', body: undefined, statusText: undefined, metaData: undefined});
+
+        beforeEach(() => {
+            clearAddressAttempted();
+            clearAddressRejected();
+            getStateMock.mockReturnValue(stateMock);
+        });
+
+        test('marks the type rejected when validation fails', async () => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: false, error: fetchError(422)}));
+            await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
+            expect(wasAddressRejected(Constants.SHIPPING)).toBe(true);
+            expect(wasAddressRejected(Constants.BILLING)).toBe(false);
+        });
+
+        test('clears the rejection when validation succeeds', async () => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            markAddressRejected(Constants.SHIPPING);
+            validateAddressMock.mockReturnValueOnce(Promise.resolve({...returnObject, success: true}));
+            await validateAddressFunction(Constants.SHIPPING, shipping, defaultAddressState)(dispatchMock, getStateMock);
+            expect(wasAddressRejected(Constants.SHIPPING)).toBe(false);
+        });
+
+        test('an address equal to the one Bold holds clears the rejection and the error, marks it valid, without an API call', async () => {
+            const {shipping} = initialDataMock.application_state.addresses;
+            markAddressRejected(Constants.SHIPPING);
+            await validateAddressFunction(Constants.SHIPPING, shipping, shipping)(dispatchMock, getStateMock);
+            expect(validateAddressMock).not.toHaveBeenCalled();
+            expect(wasAddressRejected(Constants.SHIPPING)).toBe(false);
+            expect(actionSetAppStateValidMock).toHaveBeenCalledWith('shippingAddress', true);
+            expect(actionSetAppStateValidMock).toHaveBeenCalledWith('updatedShippingAddress', true);
         });
     });
 
