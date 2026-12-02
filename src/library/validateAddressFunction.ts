@@ -6,7 +6,7 @@ import {
     IApiReturnObject,
     validateAddress,
 } from '@boldcommerce/checkout-frontend-library';
-import {clearAddressAttempted, handleErrorIfNeeded, isObjectEquals, markAddressAttempted, validateAddressFields} from 'src/utils';
+import {clearAddressAttempted, clearAddressRejected, handleErrorIfNeeded, markAddressRejected, isObjectEquals, markAddressAttempted, validateAddressFields} from 'src/utils';
 import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {deleteAddress, postAddress} from 'src/library';
 import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader} from 'src/action';
@@ -54,6 +54,11 @@ export function validateAddressFunction(type: string, address: Partial<IAddress>
                 }
                 handleErrorIfNeeded(response, dispatch, getState, type);
                 const isAddressValidated = response.success;
+                if (isAddressValidated) {
+                    clearAddressRejected(type);
+                } else {
+                    markAddressRejected(type);
+                }
 
                 if (isAddressValidated && isAddressFieldsValidated) {
                     if (isOnePageTheme) {
@@ -76,6 +81,7 @@ export function validateAddressFunction(type: string, address: Partial<IAddress>
             }
 
             if (!isObjectEquals(address, defaultAddressState) && isObjectEquals(address, libraryAddress)) {
+                clearAddressRejected(type);
                 if (type === Constants.SHIPPING) {
                     dispatch(actionSetAppStateValid('shippingAddress', true));
                     dispatch(actionSetAppStateValid('updatedShippingAddress', true));
