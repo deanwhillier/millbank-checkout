@@ -1,6 +1,7 @@
 import {IAddressType, ICustomer, IDiscount, ILineItem, IShippingLine} from '@boldcommerce/checkout-frontend-library';
 import {
     formatGoogleAdsUserData,
+    GOOGLE_ADS_CLEAR_TIMEOUT_MS,
     getGoogleAdsConversionValue,
     orderCompleteAnalytics,
     orderCompleteForGoogleAds,
@@ -67,10 +68,12 @@ describe('Google Ads purchase conversion', () => {
         window['google_analytics_tracking_id'] = 'G-TEST';
         window['google_analytics_is_customized'] = undefined;
         window.GOOGLE_ADS = {id: 'AW-TEST', signupLabel: 'signup-label', purchaseLabel: 'test-label'};
+        window.Termly = {getConsentState: () => ({advertising: true})};
     });
 
     afterEach(() => {
         delete window.GOOGLE_ADS;
+        delete window.Termly;
         delete window['gtag'];
         delete window['google_analytics_tracking_id'];
     });
@@ -182,6 +185,7 @@ describe('Google Ads purchase conversion', () => {
                 value: 90,
                 currency: 'CAD',
                 transaction_id: 'order-123',
+                event_callback: expect.any(Function),
             }]);
             expect(typeof gtagMock.mock.calls[1][2].value).toBe('number');
         });
@@ -199,6 +203,168 @@ describe('Google Ads purchase conversion', () => {
                 currency: 'CAD',
                 transaction_id: 'order-123',
             }]);
+        });
+
+        describe('advertising consent (Termly)', () => {
+            const conversionOnly = () => {
+                expect(gtagMock).toHaveBeenCalledTimes(1);
+                expect(gtagMock.mock.calls[0]).toEqual(['event', 'conversion', {
+                    send_to: 'AW-TEST/test-label',
+                    value: 90,
+                    currency: 'CAD',
+                    transaction_id: 'order-123',
+                }]);
+            };
+
+            beforeEach(() => {
+                jest.useFakeTimers();
+                window.dataLayer = [];
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+                delete window.dataLayer;
+            });
+
+            test('granted: user_data, conversion with callback, and the clearing timer', () => {
+                run();
+                expect(gtagMock.mock.calls.map(c => c[1])).toEqual(['user_data', 'conversion']);
+                expect(gtagMock.mock.calls[1][2].event_callback).toEqual(expect.any(Function));
+                expect(jest.getTimerCount()).toBe(1);
+            });
+
+            test('denied: conversion only, no user_data, no timer', () => {
+                window.Termly = {getConsentState: () => ({advertising: false})};
+                run();
+                conversionOnly();
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            const throwing = () => {
+                throw new Error('not ready');
+            };
+            test.each<[string, unknown]>([
+                ['Termly absent', undefined],
+                ['getConsentState missing', {}],
+                ['getConsentState throws', {getConsentState: throwing}],
+                ['returns undefined', {getConsentState: () => undefined}],
+                ['advertising missing', {getConsentState: () => ({})}],
+                ['advertising is the string "true"', {getConsentState: () => ({advertising: 'true'})}],
+                ['advertising is 1', {getConsentState: () => ({advertising: 1})}],
+                ['returns a non-object', {getConsentState: () => 'granted'}],
+            ])('%s: conversion only, no user_data, no timer', (_name, termly) => {
+                window.Termly = termly as typeof window.Termly;
+                run();
+                conversionOnly();
+                expect(jest.getTimerCount()).toBe(0);
+            });
+        });
+
+        describe('clearing user data after sending', () => {
+            const queued = (name: string) => window.dataLayer.filter(e => (e as unknown as ArrayLike<unknown>)[1] === name);
+
+            beforeEach(() => {
+                jest.useFakeTimers();
+                window.dataLayer = [];
+                gtagMock.mockImplementation(function () {
+                    // eslint-disable-next-line prefer-rest-params
+                    window.dataLayer.push(arguments as unknown as Record<string, unknown>);
+                });
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+                delete window.dataLayer;
+            });
+
+            test('user data stays queued until the conversion callback fires, then its entry is replaced in place', () => {
+                const before = {event: 'before', foo: 'bar'};
+                const after = {event: 'after'};
+                window.dataLayer.push(before);
+                run();
+                window.dataLayer.push(after);
+                const lengthBefore = window.dataLayer.length;
+                const userData = gtagMock.mock.calls[0][2];
+                const snapshot = JSON.parse(JSON.stringify(userData));
+                const index = window.dataLayer.findIndex(e => (e as unknown as ArrayLike<unknown>)[1] === 'user_data');
+                expect(queued('user_data')).toHaveLength(1);
+
+                gtagMock.mock.calls[1][2].event_callback();
+
+                expect(queued('user_data')).toHaveLength(0);
+                expect(window.dataLayer).toHaveLength(lengthBefore);
+                expect(window.dataLayer[index]).toEqual({});
+                expect(queued('conversion')).toHaveLength(1);
+                expect(window.dataLayer[0]).toBe(before);
+                expect(window.dataLayer[lengthBefore - 1]).toBe(after);
+                expect(before).toEqual({event: 'before', foo: 'bar'});
+                expect(userData).toEqual(snapshot);
+                expect(userData.email).toBe('test.user@example.com');
+            });
+
+            test('fallback timeout clears when the callback never fires', () => {
+                run();
+                jest.advanceTimersByTime(GOOGLE_ADS_CLEAR_TIMEOUT_MS - 1);
+                expect(queued('user_data')).toHaveLength(1);
+                jest.advanceTimersByTime(1);
+                expect(queued('user_data')).toHaveLength(0);
+                expect(queued('conversion')).toHaveLength(1);
+            });
+
+            test('clearing twice (callback then timeout) is harmless', () => {
+                const other = {event: 'other'};
+                run();
+                gtagMock.mock.calls[1][2].event_callback();
+                window.dataLayer.push(other);
+                jest.advanceTimersByTime(GOOGLE_ADS_CLEAR_TIMEOUT_MS);
+                expect(window.dataLayer).toContain(other);
+            });
+
+            test('another set user_data entry is left alone', () => {
+                const foreign = ['set', 'user_data', {email: 'x@example.com'}];
+                window.dataLayer.push(foreign as unknown as Record<string, unknown>);
+                run();
+                gtagMock.mock.calls[1][2].event_callback();
+                expect(window.dataLayer).toContain(foreign);
+                expect(foreign[2]).toEqual({email: 'x@example.com'});
+            });
+
+            test('a missing dataLayer does not throw', () => {
+                run();
+                delete window.dataLayer;
+                expect(() => gtagMock.mock.calls[1][2].event_callback()).not.toThrow();
+            });
+
+            test('no user data: no callback, no timer', () => {
+                const emptyAddresses = makeAddresses({
+                    first_name: '', last_name: '', address_line_1: '', city: '', province_code: '', postal_code: '', country_code: '', phone_number: '',
+                });
+                const emptyCustomer = {...customer, first_name: '', last_name: '', email_address: ''} as ICustomer;
+                orderCompleteForGoogleAds(emptyCustomer, emptyAddresses, [makeLine(5000, 2)], 'CAD', [], 'order-1');
+                expect(gtagMock.mock.calls[0][2].event_callback).toBeUndefined();
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            test.each([
+                ['no GOOGLE_ADS', undefined],
+                ['blank label', {id: 'AW-TEST', purchaseLabel: ' '}],
+            ])('inert path (%s) leaves the dataLayer untouched', (_name, ads) => {
+                window.GOOGLE_ADS = ads;
+                const other = {event: 'other'};
+                window.dataLayer.push(other);
+                run();
+                expect(window.dataLayer).toEqual([other]);
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            test('inert path without gtag leaves the dataLayer untouched', () => {
+                delete window['gtag'];
+                const other = {event: 'other'};
+                window.dataLayer.push(other);
+                run();
+                expect(window.dataLayer).toEqual([other]);
+                expect(jest.getTimerCount()).toBe(0);
+            });
         });
 
         test.each([

@@ -78,6 +78,44 @@ export function getGoogleAdsConversionValue(lineItems: Array<ILineItem>, discoun
     return Math.max(0, Math.round(subtotal - discountTotal)) / 100;
 }
 
+// Upper bound on how long the queued user data stays in the dataLayer if the conversion callback never fires.
+export const GOOGLE_ADS_CLEAR_TIMEOUT_MS = 5000;
+
+/**
+ * Replaces the queued `set user_data` entry we pushed (matched by reference) in window.dataLayer
+ * with an empty object, so the customer details do not stay in the page's analytics data.
+ * The entry is replaced in place, so the dataLayer length and other indices do not change, and
+ * other entries and our user data object itself are left alone.
+ */
+function clearGoogleAdsUserData(userData: UserData): void {
+    try {
+        const dataLayer = window.dataLayer;
+        if (Array.isArray(dataLayer)) {
+            for (let i = 0; i < dataLayer.length; i++) {
+                const entry = dataLayer[i] as unknown as ArrayLike<unknown> | null;
+                if (entry && typeof entry === 'object' && entry[0] === 'set' && entry[1] === 'user_data' && entry[2] === userData) {
+                    dataLayer[i] = {};
+                }
+            }
+        }
+    } catch (e) {
+        // Analytics must never break the order-complete flow.
+    }
+}
+
+/**
+ * Whether the shopper has granted advertising consent in Termly. Only a strict `true` counts: Termly missing,
+ * not loaded yet, throwing or answering in an unexpected shape all mean "no consent". Customer data
+ * (user_data) is only sent to Google when this is true; the conversion itself is sent either way.
+ */
+export function hasAdvertisingConsent(): boolean {
+    try {
+        return window.Termly?.getConsentState?.()?.advertising === true;
+    } catch (e) {
+        return false;
+    }
+}
+
 export function orderCompleteForGoogleAds(
     customer: ICustomer,
     addresses: IAddressType,
@@ -93,17 +131,35 @@ export function orderCompleteForGoogleAds(
             return;
         }
 
-        // Skip an empty user_data object; the conversion itself is still sent.
-        const userData = formatGoogleAdsUserData(customer, addresses);
-        if (Object.keys(userData).length > 0) {
+        // Customer data goes to Google only with advertising consent; an empty object is skipped too.
+        // The conversion itself is still sent in every case.
+        const userData = hasAdvertisingConsent() ? formatGoogleAdsUserData(customer, addresses) : {};
+        const hasUserData = Object.keys(userData).length > 0;
+        if (hasUserData) {
             window['gtag']('set', 'user_data', userData);
         }
-        window['gtag']('event', 'conversion', {
+
+        // Clearing waits until the conversion has been processed (event_callback), with a bounded
+        // fallback in case the callback never fires.
+        let cleared = false;
+        const clearOnce = () => {
+            if (cleared) {
+                return;
+            }
+            cleared = true;
+            clearGoogleAdsUserData(userData);
+        };
+        const eventParams: Record<string, unknown> = {
             send_to: `${adsId}/${purchaseLabel}`,
             value: getGoogleAdsConversionValue(lineItems, discounts),
             currency,
             transaction_id: id,
-        });
+        };
+        if (hasUserData) {
+            eventParams.event_callback = clearOnce;
+            setTimeout(clearOnce, GOOGLE_ADS_CLEAR_TIMEOUT_MS);
+        }
+        window['gtag']('event', 'conversion', eventParams);
     } catch (e) {
         // Analytics must never break the order-complete flow.
     }
