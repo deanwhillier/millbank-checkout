@@ -8,13 +8,13 @@ import {
 } from '@boldcommerce/checkout-frontend-library';
 import {actionSetAppStateValid} from 'src/action';
 import {defaultAddressState} from 'src/constants';
-import {compareAddresses} from 'src/utils';
+import {isSameAddress} from 'src/utils';
 
 export function getPayloadForPostShippingAddress(dispatch: Dispatch, getState: () => IOrderInitialization): IBatchableRequest | null {
     const previousShipping: IAddress = getShippingAddress();
     const {data: {application_state: {addresses: {shipping}}}} = getState();
-    const shippingNotChanged = compareAddresses(shipping, previousShipping);
-    const previousShippingEmpty = compareAddresses(previousShipping, defaultAddressState);
+    const shippingNotChanged = isSameAddress(shipping, previousShipping);
+    const previousShippingEmpty = isSameAddress(previousShipping, defaultAddressState);
 
     if (shippingNotChanged && !previousShippingEmpty) {
         dispatch(actionSetAppStateValid('shippingAddress', true));

@@ -6,7 +6,7 @@ import {
     IAddress,
     IBatchableRequest
 } from '@boldcommerce/checkout-frontend-library';
-import {compareAddresses} from 'src/utils';
+import {isSameAddress} from 'src/utils';
 import {defaultAddressState} from 'src/constants';
 import {actionSetAppStateValid} from 'src/action';
 
@@ -15,8 +15,8 @@ export function getPayloadForPostBillingAddress(dispatch: Dispatch, getState: ()
     const previousBilling: IAddress = getBillingAddress();
     const {data: {application_state: {addresses: {billing}}}} = getState();
 
-    if (compareAddresses(billing, previousBilling) &&
-        !compareAddresses(previousBilling, defaultAddressState)
+    if (isSameAddress(billing, previousBilling) &&
+        !isSameAddress(previousBilling, defaultAddressState)
     ) {
         dispatch(actionSetAppStateValid('billingAddress', true));
         return null;

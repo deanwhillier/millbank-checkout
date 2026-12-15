@@ -1,22 +1,29 @@
 import {
+    getShippingAddress,
     getShippingLines,
     IApiReturnObject,
 } from '@boldcommerce/checkout-frontend-library';
 import {Dispatch} from 'redux';
-import {handleErrorIfNeeded, hasEmptyRequiredFields} from 'src/utils';
+import {handleErrorIfNeeded, hasEmptyRequiredFields, isAddressHeldByBold, markShippingLinesFetched} from 'src/utils';
 import {IOrderInitialization} from 'src/types';
 import {actionSetButtonDisable, actionSetAppStateValid, actionSetLoader, actionSetSelectedShippingLine} from 'src/action';
 import {generateTaxes, getShippingFromLib, getSummaryStateFromLib, postShippingLines} from 'src/library';
-import {API_RETRY} from 'src/constants';
+import {API_RETRY, Constants} from 'src/constants';
 
 export function shippingLines(updatedAddress: boolean) {
     return async function callShippingLines(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
         dispatch(actionSetLoader('shippingLines', true));
 
+        // Bold rates the address it holds: the lines count as fetched for the form's address only when that is the address Bold holds
+        const formAddress = {...getState().data.application_state.addresses.shipping};
+        const linesAreForFormAddress = isAddressHeldByBold(Constants.SHIPPING, formAddress, getShippingAddress());
         const response: IApiReturnObject = await getShippingLines(API_RETRY);
         handleErrorIfNeeded(response, dispatch, getState);
 
         if (response.success) {
+            if (linesAreForFormAddress) {
+                markShippingLinesFetched(formAddress);
+            }
             await dispatch(generateTaxes);
 
             dispatch(getShippingFromLib);

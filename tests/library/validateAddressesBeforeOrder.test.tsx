@@ -108,7 +108,7 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
                     libraryBilling = stored;
                 }
             });
-            const endpoints: {[key: string]: string} = {setShippingAddress: '/addresses/shipping', setBillingAddress: '/addresses/billing'};
+            const endpoints: {[key: string]: string} = {setShippingAddress: '/addresses/shipping', setBillingAddress: '/addresses/billing', getShippingLines: '/shipping_lines'};
             return {...baseReturnObject, success: true, response: {data: requests.map(request => ({endpoint: endpoints[request.apiType] ?? '/other', status_code: 200, method: 'POST'}))}} as never;
         });
         // stands in for handleBatchSuccess('/shipping_lines'), which is what clears the shipping lines loader

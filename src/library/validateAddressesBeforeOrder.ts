@@ -3,8 +3,8 @@ import {IOrderInitialization} from 'src/types';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
 import {actionSetAppStateValid} from 'src/action';
-import {displayDefaultFlashError, markAddressAttempted, clearAddressAttempted, isAddressHeldByBold} from 'src/utils';
-import {isShippingLineChangeInFlight, validateBillingAddress, validateShippingAddress} from 'src/library';
+import {areShippingLinesStale, displayDefaultFlashError, markAddressAttempted, clearAddressAttempted, isAddressHeldByBold} from 'src/utils';
+import {isShippingLineChangeInFlight, refreshStaleShippingLines, validateBillingAddress, validateShippingAddress} from 'src/library';
 
 const POLL_INTERVAL_MS = 100;
 const POST_TIMEOUT_MS = 15000;
@@ -36,9 +36,6 @@ const hasBlockingErrors = (state: IOrderInitialization): boolean => state.errors
  */
 export async function validateAddressesBeforeOrder(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<IAddressGuardResult> {
     const pending = getPendingTypes(getState());
-    if (pending.length === 0) {
-        return {ok: true, revalidated: false};
-    }
 
     const fail = (): IAddressGuardResult => {
         if (!hasBlockingErrors(getState())) {
@@ -46,6 +43,26 @@ export async function validateAddressesBeforeOrder(dispatch: Dispatch, getState:
         }
         return {ok: false, revalidated: true};
     };
+
+    // the shipping lines of an address Bold holds were never fetched (the fetch failed): fetch them again, without a post
+    const refreshStaleLines = async (): Promise<boolean> => {
+        if (!areShippingLinesStale(getState().data.application_state.addresses.shipping)) {
+            return true;
+        }
+        const refreshed = await dispatch(refreshStaleShippingLines(true) as never) as unknown as boolean;
+        const start = Date.now();
+        while (refreshed && (getState().isLoading.shippingLines || isShippingLineChangeInFlight()) && Date.now() - start < POST_TIMEOUT_MS) {
+            await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+        }
+        return refreshed && !getState().isLoading.shippingLines && !isShippingLineChangeInFlight() && !hasBlockingErrors(getState());
+    };
+
+    if (pending.length === 0) {
+        if (!areShippingLinesStale(getState().data.application_state.addresses.shipping)) {
+            return {ok: true, revalidated: false};
+        }
+        return await refreshStaleLines() ? {ok: true, revalidated: true} : fail();
+    }
 
     const state = getState();
     const {addresses} = state.data.application_state;
@@ -93,6 +110,10 @@ export async function validateAddressesBeforeOrder(dispatch: Dispatch, getState:
     }
     if (hasBlockingErrors(getState()) || !settled()) {
         pending.forEach(type => clearAddressAttempted(type));
+        return fail();
+    }
+    // the post went through but its lines fetch failed
+    if (!await refreshStaleLines()) {
         return fail();
     }
     return {ok: true, revalidated: true};

@@ -76,5 +76,6 @@ export * from './formatBraintreePaypalPartialShippingAddress';
 export * from './formatBraintreePaypalAddress';
 export * from './addressValidationTracker';
 export * from './isAddressComplete';
+export * from './isSameAddress';
 export * from './addressChangeBurst';
 export * from './addressErrorFields';

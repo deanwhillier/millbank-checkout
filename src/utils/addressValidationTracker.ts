@@ -1,5 +1,6 @@
 import {IAddress} from '@boldcommerce/checkout-frontend-library';
-import {compareAddresses} from 'src/utils/compareAddresses';
+import {isSameAddress} from 'src/utils/isSameAddress';
+import {Constants} from 'src/constants';
 
 const TRACKED_FIELDS = [
     'first_name', 'last_name', 'business_name', 'address_line_1', 'address_line_2', 'city',
@@ -73,9 +74,39 @@ export function clearAddressPosted(type?: string): void {
 }
 
 export function isAddressHeldByBold(type: string, address: Partial<IAddress>, libraryAddress: Partial<IAddress>): boolean {
-    if (compareAddresses(address, libraryAddress)) {
+    if (isSameAddress(address, libraryAddress)) {
         return true;
     }
     const record = lastPosted[type];
-    return !!record && compareAddresses(address, record.posted) && compareAddresses(libraryAddress, record.libraryAfter);
+    return !!record && isSameAddress(address, record.posted) && isSameAddress(libraryAddress, record.libraryAfter);
+}
+
+/*
+ * The shipping lines are fetched together with the address post, so they belong to the address they were fetched for.
+ * They count as stale when this session posted the shipping address and no successful fetch was recorded for the
+ * address the form holds now (the fetch failed, or never ran). Lines loaded with the page are not stale.
+ */
+let shippingLinesFetchedKey: string | null = null;
+const shippingLinesRefreshAttempts: {[key: string]: number} = {};
+
+export function markShippingLinesFetched(address: Partial<IAddress> | undefined | null): void {
+    shippingLinesFetchedKey = addressKey(address);
+    // a successful fetch starts the count again, should these lines go stale once more
+    delete shippingLinesRefreshAttempts[shippingLinesFetchedKey];
+}
+
+export function clearShippingLinesFetched(): void {
+    shippingLinesFetchedKey = null;
+    Object.keys(shippingLinesRefreshAttempts).forEach(key => delete shippingLinesRefreshAttempts[key]);
+}
+
+export function areShippingLinesStale(address: Partial<IAddress> | undefined | null): boolean {
+    return lastPosted[Constants.SHIPPING] !== undefined && shippingLinesFetchedKey !== addressKey(address);
+}
+
+// counts a refresh attempt for this address and returns how many have been made, this one included
+export function countShippingLinesRefreshAttempt(address: Partial<IAddress> | undefined | null): number {
+    const key = addressKey(address);
+    shippingLinesRefreshAttempts[key] = (shippingLinesRefreshAttempts[key] ?? 0) + 1;
+    return shippingLinesRefreshAttempts[key];
 }
