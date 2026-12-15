@@ -4,6 +4,7 @@ import {onRequireOrderData} from 'src/eps';
 import {initialDataMock} from 'src/mocks';
 import {getTotals} from 'src/utils';
 import {ITotals} from 'src/types';
+import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/state');
 jest.mock('src/utils/getTotals');
@@ -49,5 +50,39 @@ describe('testing onRequireOrderData', () => {
                 label: '[Sample] Canvas Laundry Cart'
             }]
         });
+    });
+
+    test('remembers the order total the wallet is shown, for the check before payment', async () => {
+        resetWalletOrderTotal();
+        getTotalsMock.mockReturnValue({totalSubtotal: 2999, totalFees: 0, totalTaxes: 0, totalAdditionalFees: 0, totalOrder: 3499, totalPaid: 0, totalDiscounts: 0, totalAmountDue: 3499});
+
+        await onRequireOrderData(['totals']);
+
+        expect(getWalletOrderTotalShown()).toBe(3499);
+    });
+
+    test('leaves the remembered total alone when totals are not asked for', async () => {
+        setWalletOrderTotalShown(1234);
+
+        await onRequireOrderData(['customer']);
+
+        expect(getWalletOrderTotalShown()).toBe(1234);
+    });
+
+    test('recording a fresh amount clears the stale marker', async () => {
+        setWalletOrderTotalShown(1234);
+        markWalletOrderTotalStale();
+        expect(isWalletOrderTotalStale()).toBe(true);
+
+        await onRequireOrderData(['totals']);
+
+        expect(isWalletOrderTotalStale()).toBe(false);
+    });
+
+    test('with nothing recorded, a page change leaves it "never recorded" rather than stale', () => {
+        resetWalletOrderTotal();
+        markWalletOrderTotalStale();
+        expect(isWalletOrderTotalStale()).toBe(false);
+        expect(getWalletOrderTotalShown()).toBeUndefined();
     });
 });

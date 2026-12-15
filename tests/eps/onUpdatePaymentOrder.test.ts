@@ -7,6 +7,8 @@ import {
 import {
     braintreeAppleUpdateOrder, braintreeGoogleUpdateOrder,
     braintreePaypalUpdateOrder, onRequireOrderData,
+    confirmShippingLineOnOrder,
+    ensureShippingLineSelected,
     onUpdatePaymentOrder, stripeUpdateOrder,
     updateOnShippingContactSelected,
     updateOnShippingMethodSelected
@@ -20,6 +22,7 @@ import {
     IGooglePayOnUpdatePaymentDataPayload, IOnUpdateStripePayload
 } from 'src/types';
 import {formatApplePayContactToCheckoutAddress} from 'src/utils';
+import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalStale, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/walletPay/walletPayOnShipping');
@@ -31,6 +34,8 @@ jest.mock('src/eps/braintreeAppleUpdateOrder');
 jest.mock('src/eps/braintreePaypalUpdateOrder');
 jest.mock('src/eps/stripeUpdateOrder');
 jest.mock('src/eps/onRequireOrderData');
+jest.mock('src/eps/ensureShippingLineSelected');
+jest.mock('@boldcommerce/checkout-frontend-library/lib/order');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/state');
 
 const walletPayOnShippingMock = mocked(walletPayOnShipping, true);
@@ -43,6 +48,8 @@ const braintreePaypalUpdateOrderMock = mocked(braintreePaypalUpdateOrder, true);
 const stripeUpdateOrderMock = mocked(stripeUpdateOrder, true);
 const onRequireOrderDataMock = mocked(onRequireOrderData, true);
 const getShippingMock = mocked(getShipping, true);
+const ensureShippingLineSelectedMock = mocked(ensureShippingLineSelected, true);
+const confirmShippingLineOnOrderMock = mocked(confirmShippingLineOnOrder, true);
 
 describe('testing onApprovePaymentOrder', () => {
 
@@ -122,6 +129,9 @@ describe('testing onApprovePaymentOrder', () => {
         expect(updateOnShippingContactSelectedMock).toHaveBeenCalledTimes(1);
         expect(updateOnShippingMethodSelectedMock).toHaveBeenCalledTimes(1);
         expect(onRequireOrderDataMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock.mock.invocationCallOrder[0])
+            .toBeLessThan(onRequireOrderDataMock.mock.invocationCallOrder[0]);
     });
 
     test('testing with braintree google pay', async () => {
@@ -154,6 +164,9 @@ describe('testing onApprovePaymentOrder', () => {
 
         expect(braintreeGoogleUpdateOrderMock).toHaveBeenCalledTimes(1);
         expect(onRequireOrderDataMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock.mock.invocationCallOrder[0])
+            .toBeLessThan(onRequireOrderDataMock.mock.invocationCallOrder[0]);
     });
 
     test('testing with braintree apple pay', async () => {
@@ -189,6 +202,9 @@ describe('testing onApprovePaymentOrder', () => {
 
         expect(braintreeAppleUpdateOrderMock).toHaveBeenCalledTimes(1);
         expect(onRequireOrderDataMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock.mock.invocationCallOrder[0])
+            .toBeLessThan(onRequireOrderDataMock.mock.invocationCallOrder[0]);
     });
 
     test('testing with braintree paypal', async () => {
@@ -223,6 +239,9 @@ describe('testing onApprovePaymentOrder', () => {
 
         expect(braintreePaypalUpdateOrderMock).toHaveBeenCalledTimes(1);
         expect(onRequireOrderDataMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock.mock.invocationCallOrder[0])
+            .toBeLessThan(onRequireOrderDataMock.mock.invocationCallOrder[0]);
     });
 
     test('testing with stripe update', async () => {
@@ -255,6 +274,78 @@ describe('testing onApprovePaymentOrder', () => {
 
         expect(stripeUpdateOrderMock).toHaveBeenCalledTimes(1);
         expect(onRequireOrderDataMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock.mock.invocationCallOrder[0])
+            .toBeLessThan(onRequireOrderDataMock.mock.invocationCallOrder[0]);
     });
 
+    const paypalPayload = {gateway_type: 'paypal', payment_data: {paypal_order_id: '123', locale: 'en', payment_action_type: 'update'}} as IWalletPayOnShippingRequest;
+
+    test('the PayPal-through-Bold branch only checks the line: it never selects one', async () => {
+        walletPayOnShippingMock.mockResolvedValue({...baseReturnObject, success: true});
+
+        const response = await onUpdatePaymentOrder('ppcp', paypalPayload);
+
+        expect(confirmShippingLineOnOrderMock).toHaveBeenCalledTimes(1);
+        expect(ensureShippingLineSelectedMock).not.toHaveBeenCalled();
+        expect(response).toStrictEqual({success: true});
+    });
+
+    test('the PayPal-through-Bold branch fails when there is no line on the order', async () => {
+        walletPayOnShippingMock.mockResolvedValue({...baseReturnObject, success: true});
+        confirmShippingLineOnOrderMock.mockRejectedValue(new Error('no line'));
+
+        const response = await onUpdatePaymentOrder('ppcp', paypalPayload);
+
+        expect(response).toStrictEqual({success: false});
+        expect(ensureShippingLineSelectedMock).not.toHaveBeenCalled();
+    });
+
+    test('the PayPal-through-Bold branch fails when the order cannot be read', async () => {
+        walletPayOnShippingMock.mockResolvedValue({...baseReturnObject, success: true});
+        confirmShippingLineOnOrderMock.mockRejectedValue(new Error('Unable to read the order'));
+
+        expect(await onUpdatePaymentOrder('ppcp', paypalPayload)).toStrictEqual({success: false});
+    });
+
+    test('the PayPal-through-Bold branch fails when Bold rejects the update, without checking the line', async () => {
+        walletPayOnShippingMock.mockResolvedValue({...baseReturnObject, success: false});
+
+        expect(await onUpdatePaymentOrder('ppcp', paypalPayload)).toStrictEqual({success: false});
+        expect(confirmShippingLineOnOrderMock).not.toHaveBeenCalled();
+        expect(ensureShippingLineSelectedMock).not.toHaveBeenCalled();
+    });
+
+    test('a failed line check stops the stripe sheet before order data is returned', async () => {
+        ensureShippingLineSelectedMock.mockRejectedValue(new Error('no line'));
+        const payload = {gateway_type: 'stripe', gateway_id: 1, require_order_data: ['totals'], payment_data: {}} as unknown as IOnUpdateStripePayload;
+
+        await expect(onUpdatePaymentOrder('stripe', payload)).rejects.toThrow('no line');
+        expect(onRequireOrderDataMock).not.toHaveBeenCalled();
+    });
+
+    test('N2: each update starts clean: an amount shown to an earlier sheet is cleared', async () => {
+        setWalletOrderTotalShown(5000);
+        markWalletOrderTotalStale();
+        walletPayOnShippingMock.mockResolvedValue({...baseReturnObject, success: true});
+
+        await onUpdatePaymentOrder('ppcp', {gateway_type: 'paypal', payment_data: {paypal_order_id: '1', locale: 'en', payment_action_type: 'update'}} as IWalletPayOnShippingRequest);
+
+        expect(getWalletOrderTotalShown()).toBeUndefined();
+        expect(isWalletOrderTotalStale()).toBe(false);
+    });
+
+    test('S2: an update without require_order_data changes nothing: no line is selected before the throw', async () => {
+        const stripe = {gateway_type: 'stripe', gateway_id: 1, payment_data: {}} as unknown as IOnUpdateStripePayload;
+        await expect(onUpdatePaymentOrder('stripe', stripe)).rejects.toThrow();
+
+        const braintree = {gateway_type: 'braintree', gateway_id: 1, payment_data: {payment_type: 'google', locale: 'en_US', order_id: '1', shipping_options: {id: '1', label: 'a', description: 'b'}}} as unknown as IGooglePayOnUpdatePayload;
+        await expect(onUpdatePaymentOrder('braintree', braintree)).rejects.toThrow();
+
+        const ppcp = {gateway_type: 'paypal', payment_data: {payment_type: 'apple', locale: 'en'}} as unknown as IApplePayOnUpdatePayload;
+        await onUpdatePaymentOrder('ppcp', ppcp).catch(() => undefined);
+
+        expect(ensureShippingLineSelectedMock).not.toHaveBeenCalled();
+        expect(onRequireOrderDataMock).not.toHaveBeenCalled();
+    });
 });

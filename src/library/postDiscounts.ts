@@ -17,6 +17,7 @@ import {
 } from 'src/action';
 import {API_RETRY, errorFields, errorTypes} from 'src/constants';
 import {sendEvents} from 'src/analytics';
+import {markWalletOrderTotalStale} from 'src/eps/walletOrderTotal';
 
 export function postDiscounts(code: string) {
     return async function postDiscountsThunk(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<HTMLElement | null> {
@@ -28,6 +29,8 @@ export function postDiscounts(code: string) {
             const result = response.response as IApiSuccessResponse;
             const {discount} = result.data as IAddDiscountResponse;
             if(discount) {
+                // the page changed the total: an amount a wallet sheet was shown earlier is stale
+                markWalletOrderTotalStale();
                 await dispatch(getSummaryStateFromLib);
                 dispatch(actionAddDiscount(discount.code, discount.value, discount.text));
                 dispatch(actionUpdateDiscountCodeText(''));

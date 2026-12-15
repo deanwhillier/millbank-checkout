@@ -13,6 +13,7 @@ import {
     validateShippingLine
 } from 'src/library';
 import {stateMock} from 'src/mocks';
+import {isWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {
     IAddGuestCustomerResponse,
     IGetShippingLinesResponse,
@@ -131,5 +132,14 @@ describe('testing handleBatchSuccess', () => {
         expect(dispatchMock).toHaveBeenCalledWith(validateShippingLineMock);
         expect(dispatchMock).toHaveBeenCalledWith(setDefaultShippingLineMock);
         expect(dispatchMock).toHaveBeenCalledWith(setShippingLineAsValidMock);
+    });
+
+    test('N2: a change the page made to the order marks the amount a wallet sheet was shown as stale', async () => {
+        resetWalletOrderTotal();
+        setWalletOrderTotalShown(5000);
+
+        await handleBatchSuccess(dispatchMock, getStateMock, {status_code: 200, method: 'POST', endpoint: '/shipping_lines'} as IApiSubrequestSuccessResponse);
+
+        expect(isWalletOrderTotalStale()).toBe(true);
     });
 });

@@ -1,0 +1,96 @@
+import {
+    changeShippingLine,
+    estimateTaxes,
+    getOrderInitialData,
+    getRefreshedApplicationState,
+    getShipping,
+    getShippingAddress,
+    setTaxes,
+} from '@boldcommerce/checkout-frontend-library';
+import {Dispatch} from 'redux';
+import {API_RETRY} from 'src/constants';
+import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
+import {getWalletOrderTotalShown, isWalletOrderTotalStale, resetWalletOrderTotal} from 'src/eps/walletOrderTotal';
+
+const FIRST_OFFERED_LINE_INDEX = 0;
+
+/**
+ * Wallet sheets: when the order ships and Bold has no selected line (or one that is not offered any more), selects the first
+ * offered line, which is the line the sheet then shows as selected (onRequireOrderData reads the order after this runs).
+ * Only for the update callbacks that hand the order data back to the sheet. Runs while the wallet is still asking for order data, before the
+ * shopper approves, so a failure here stops the sheet and nothing has been approved.
+ */
+export async function ensureShippingLineSelected(): Promise<void> {
+    const {general_settings, requires_shipping: requiresShipping} = getOrderInitialData();
+    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
+    if (!requiresShipping || !shippingLines?.length) {
+        return;
+    }
+
+    let line = shippingLines.find(offered => !!selectedShipping && offered.id === selectedShipping.id);
+    if (!line) {
+        line = shippingLines[FIRST_OFFERED_LINE_INDEX];
+        const response = await changeShippingLine(line.id, API_RETRY);
+        if (!response.success) {
+            throw new Error('Unable to set the shipping method');
+        }
+        const taxResponse = general_settings.checkout_process.rsa_enabled
+            ? await estimateTaxes(getShippingAddress(), API_RETRY)
+            : await setTaxes(API_RETRY);
+        if (!taxResponse.success) {
+            throw new Error('Unable to update the taxes');
+        }
+    }
+}
+
+/**
+ * Check only, never changes the order: reads the order from Bold and throws unless it ships with an offered line selected
+ * (or does not need shipping). For the PayPal update, where PayPal has already been answered and can't be told of a change.
+ */
+export async function confirmShippingLineOnOrder(): Promise<void> {
+    const refreshed = await getRefreshedApplicationState();
+    if (!refreshed.success) {
+        throw new Error('Unable to read the order');
+    }
+    if (!getOrderInitialData().requires_shipping) {
+        return;
+    }
+    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
+    if (!selectedShipping || !(shippingLines ?? []).some(offered => offered.id === selectedShipping.id)) {
+        throw new Error('Shipping is not on the order');
+    }
+}
+
+/**
+ * Wallet flows, after the wallet has the amount: makes sure shipping is on the order before the payment is created or
+ * taken, and that Bold's total is still the amount the wallet showed. Only reads and checks, it never changes the order.
+ * Throws when it can't confirm (the shopper is shown an error), which stops the wallet before anything is taken.
+ */
+export async function requireShippingBeforePayment(dispatch: Dispatch): Promise<void> {
+    // the payment SDK is told Bold's total only once it has passed the comparison with the amount the wallet showed
+    const result = await dispatch(verifyShippingBeforePayment({holdSdkUpdate: true}));
+    if (!result.ok || !result.totals) {
+        throw new Error('Shipping is not on the order');
+    }
+    // the page changed the order after the wallet was shown its amount: fail closed until a fresh amount is recorded
+    if (isWalletOrderTotalStale()) {
+        throw new Error('The order changed after the wallet showed its amount');
+    }
+    const totalShown = getWalletOrderTotalShown();
+    if (totalShown !== undefined && totalShown !== result.totals.totalOrder) {
+        throw new Error('The order total changed after the wallet showed it');
+    }
+    result.sendTotalToPaymentSdk?.();
+}
+
+/**
+ * The same check at approval: the wallet is done with the amount it showed, so that amount is cleared whether the
+ * check passes or not.
+ */
+export async function requireShippingBeforeApproval(dispatch: Dispatch): Promise<void> {
+    try {
+        await requireShippingBeforePayment(dispatch);
+    } finally {
+        resetWalletOrderTotal();
+    }
+}

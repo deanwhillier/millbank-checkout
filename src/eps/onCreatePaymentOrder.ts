@@ -3,6 +3,8 @@ import {
     IApiSuccessResponse,
     IWalletPayCreateOrderRequest,
     IWalletPayCreateOrderResponse,
+    getShipping,
+    getShippingAddress,
     walletPayCreateOrder
 } from '@boldcommerce/checkout-frontend-library';
 import {
@@ -11,14 +13,18 @@ import {
     IGooglePayOnApprovePayload,
     IOnCreatePaymentOrderResponse
 } from 'src/types';
-import {formatApplePayContactToCheckoutAddress, formatShippingAddressGoogle} from 'src/utils';
+import {compareAddresses, formatApplePayContactToCheckoutAddress, formatShippingAddressGoogle} from 'src/utils';
+import {defaultAddressState} from 'src/constants';
 import {hydrateOrder} from 'src/eps';
+import {resetWalletOrderTotal} from 'src/eps/walletOrderTotal';
 
 import ApplePayPaymentContact = ApplePayJS.ApplePayPaymentContact;
 
-export async function onCreatePaymentOrder(type: IGatewayType, payload: IWalletPayCreateOrderRequest | IApplePayOnApprovePayload | IGooglePayOnApprovePayload): Promise<IOnCreatePaymentOrderResponse> {
+// beforeCreate runs after the order is hydrated and before the wallet order is created: it throws when shipping is not on the order
+export async function onCreatePaymentOrder(type: IGatewayType, payload: IWalletPayCreateOrderRequest | IApplePayOnApprovePayload | IGooglePayOnApprovePayload, beforeCreate?: () => Promise<void>): Promise<IOnCreatePaymentOrderResponse> {
     switch (type) {
         case 'ppcp': {
+            let hydrated = false;
             if (payload.payment_data &&
                 (payload.payment_data['payment_type'] === 'apple' || payload.payment_data['payment_type'] === 'google')) {
                 const type = payload.payment_data['payment_type'];
@@ -53,6 +59,7 @@ export async function onCreatePaymentOrder(type: IGatewayType, payload: IWalletP
 
                     if (shippingAddress && billingAddress) {
                         await hydrateOrder(shippingAddress, billingAddress, firstName, lastName, email);
+                        hydrated = true;
                     } else {
                         throw new Error('Missing shipping and billing addresses to hydrate the order');
                     }
@@ -77,6 +84,7 @@ export async function onCreatePaymentOrder(type: IGatewayType, payload: IWalletP
 
                         if (shippingAddress && billingAddress) {
                             await hydrateOrder(shippingAddress, billingAddress, firstName, lastName, email);
+                            hydrated = true;
                         } else {
                             throw new Error('Missing shipping and billing addresses to hydrate the order');
                         }
@@ -84,6 +92,18 @@ export async function onCreatePaymentOrder(type: IGatewayType, payload: IWalletP
                 }
             }
 
+            // PayPal through Bold is never shown an amount by checkout: an amount recorded for an earlier sheet (opened and
+            // cancelled) must not count against it
+            if (!hydrated) {
+                resetWalletOrderTotal();
+            }
+            // A PayPal button pressed before Bold offers any shipping line (no address yet, or only part of one) has no
+            // shipping to check yet: it is checked when the shopper approves, before the payment is captured
+            // (onApprovePaymentOrder). Every other order is checked here.
+            const orderHasNoShippingYet = !hydrated && (!getShipping().available_shipping_lines?.length || compareAddresses(getShippingAddress(), defaultAddressState));
+            if (beforeCreate && !orderHasNoShippingYet) {
+                await beforeCreate();
+            }
             const paymentResult = await walletPayCreateOrder(payload);
             if (paymentResult.success) {
                 const {data} = paymentResult.response as IApiSuccessResponse;

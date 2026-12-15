@@ -76,6 +76,7 @@ export interface IIsLoading {
     discountClose: boolean
     shippingLines: boolean
     emailSync: boolean
+    paymentButton?: boolean
 }
 
 export interface IIsButtonDisable {

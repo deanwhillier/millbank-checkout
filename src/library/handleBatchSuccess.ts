@@ -16,8 +16,11 @@ import {
 } from 'src/library';
 import {compareAddresses} from 'src/utils';
 import {defaultAddressState} from 'src/constants';
+import {markWalletOrderTotalStale} from 'src/eps/walletOrderTotal';
 
 export async function handleBatchSuccess(dispatch: Dispatch, getState: () => IOrderInitialization, subrequest: IApiSubrequestSuccessResponse): Promise<void> {
+    // the page changed the order: an amount a wallet sheet was shown earlier is stale
+    markWalletOrderTotalStale();
     const {data: {application_state: {addresses: {shipping, billing}}}} = getState();
     const shippingEmpty = compareAddresses(shipping, defaultAddressState);
 

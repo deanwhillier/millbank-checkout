@@ -5,6 +5,7 @@ import {getSummaryStateFromLib, postDiscounts} from 'src/library';
 import {stateMock} from 'src/mocks/stateMock';
 import {IApplicationState} from '@boldcommerce/checkout-frontend-library/lib/types/apiInterfaces';
 import {handleErrorIfNeeded} from 'src/utils';
+import {isWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/discounts');
 jest.mock('src/library/applicationState');
@@ -100,4 +101,18 @@ describe('testing post Discount Thunk Action', () => {
         });
     });
 
+
+    test('N2: an added discount marks the amount a wallet sheet was shown as stale', async () => {
+        resetWalletOrderTotal();
+        setWalletOrderTotalShown(5000);
+        const discount: IAddDiscountResponse = {
+            discount: {code: 'TEST', text: 'TEST CODE', value: 5, valid: true},
+            application_state: stateMock.data.application_state as IApplicationState
+        };
+        addDiscountMock.mockReturnValue(Promise.resolve({...baseReturnObject, success: true, response: {data: discount} as IApiSuccessResponse}));
+
+        await postDiscounts('TEST')(dispatchMock, getStateMock);
+
+        expect(isWalletOrderTotalStale()).toBe(true);
+    });
 });

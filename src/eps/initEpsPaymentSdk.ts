@@ -6,7 +6,7 @@ import {
 } from 'src/types';
 import {Dispatch} from 'redux';
 import {HistoryLocationState} from 'react-router';
-import {onApprovePaymentOrder, onCreatePaymentOrder, onUpdatePaymentOrder, onRequireOrderData, onScaPaymentOrder, onDeletePaymentMethod, onUpdateVisuals} from 'src/eps';
+import {onApprovePaymentOrder, onCreatePaymentOrder, onUpdatePaymentOrder, onRequireOrderData, onScaPaymentOrder, onDeletePaymentMethod, onUpdateVisuals, requireShippingBeforePayment} from 'src/eps';
 import {actionEpsBoldPayment} from 'src/action';
 import {logError} from 'src/utils';
 
@@ -36,7 +36,7 @@ export function initEpsPaymentSdk(history: HistoryLocationState) {
 
         const callbacks: IPaymentsCallbacks = {
             onApprovePaymentOrder: (type, paymentInfo, payload) => onApprovePaymentOrder(dispatch, history, type, paymentInfo, payload),
-            onCreatePaymentOrder: onCreatePaymentOrder,
+            onCreatePaymentOrder: (type, payload) => onCreatePaymentOrder(type, payload, () => requireShippingBeforePayment(dispatch)),
             onScaPaymentOrder: (type, payload) => onScaPaymentOrder(dispatch, type, payload),
             onRequireOrderData: onRequireOrderData,
             onUpdatePaymentOrder: onUpdatePaymentOrder,

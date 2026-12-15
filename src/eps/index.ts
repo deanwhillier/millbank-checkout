@@ -13,3 +13,4 @@ export * from './updateOnShippingMethodSelected';
 export * from './braintreeGoogleUpdateOrder';
 export * from './braintreeAppleUpdateOrder';
 export * from './braintreePaypalUpdateOrder';
+export * from './ensureShippingLineSelected';

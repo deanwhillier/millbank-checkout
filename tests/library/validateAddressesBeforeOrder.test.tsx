@@ -239,6 +239,8 @@ describe('validateAddressesBeforeOrder (real store, post driven by the shipping 
         changeShippingLineWithCodeMock.mockImplementation(() => new Promise(resolve => {
             setTimeout(() => {
                 lineChangeDone = true;
+                // Bold has taken the line: the library holds it now
+                getShippingMock.mockReturnValue({selected_shipping: {id: 'new', code: 'new', amount: 250}} as never);
                 resolve({...baseReturnObject, success: true});
             }, 400);
         }));

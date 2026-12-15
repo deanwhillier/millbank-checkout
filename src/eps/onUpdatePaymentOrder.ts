@@ -10,13 +10,16 @@ import {
 import {formatApplePayContactToCheckoutAddress, formatShippingAddressGoogle} from 'src/utils';
 import {
     braintreeAppleUpdateOrder,
+    confirmShippingLineOnOrder,
     braintreeGoogleUpdateOrder,
     braintreePaypalUpdateOrder,
+    ensureShippingLineSelected,
     onRequireOrderData,
     stripeUpdateOrder,
     updateOnShippingContactSelected,
     updateOnShippingMethodSelected
 } from 'src/eps';
+import {resetWalletOrderTotal} from 'src/eps/walletOrderTotal';
 
 import ApplePayShippingMethod = ApplePayJS.ApplePayShippingMethod;
 import GooglePayAddress = google.payments.api.IntermediateAddress;
@@ -24,6 +27,8 @@ import GooglePaySelectionOption = google.payments.api.SelectionOption
 type IPayload = IWalletPayOnShippingRequest | IApplePayOnUpdatePayload | IGooglePayOnUpdatePayload | IBraintreePaypalOnUpdatePaymentPayload;
 
 export async function onUpdatePaymentOrder(type: IGatewayType, payload: IPayload): Promise<Record<string, unknown> | IOrderDataPayload> {
+    // each update starts a new look at the order: an amount shown to an earlier sheet is out of date (onRequireOrderData records the new one)
+    resetWalletOrderTotal();
     switch (type) {
         case 'ppcp': {
             if (payload.payment_data &&
@@ -45,12 +50,24 @@ export async function onUpdatePaymentOrder(type: IGatewayType, payload: IPayload
                         await updateOnShippingMethodSelected(option);
                     }
                 }
+                // the order is only changed when the sheet is handed the new order data in the same call
                 if (requirements) {
+                    await ensureShippingLineSelected();
                     return onRequireOrderData(requirements);
                 }
             } else {
                 const response = await walletPayOnShipping(payload as IWalletPayOnShippingRequest);
-                return {success: response.success};
+                if (!response.success) {
+                    return {success: false};
+                }
+                // Bold answered for the address and PayPal now holds those amounts: only check that the order has a shipping line
+                // (changing it now would leave PayPal with a different amount), and fail the update if it does not
+                try {
+                    await confirmShippingLineOnOrder();
+                } catch (e) {
+                    return {success: false};
+                }
+                return {success: true};
             }
             break;
         }
@@ -65,7 +82,9 @@ export async function onUpdatePaymentOrder(type: IGatewayType, payload: IPayload
                 } else {
                     await braintreePaypalUpdateOrder(payload as IBraintreePaypalOnUpdatePaymentPayload);
                 }
+                // the order is only changed when the sheet is handed the new order data in the same call
                 if (requirements) {
+                    await ensureShippingLineSelected();
                     return onRequireOrderData(requirements);
                 }
             }
@@ -75,6 +94,7 @@ export async function onUpdatePaymentOrder(type: IGatewayType, payload: IPayload
             const {require_order_data: requirements} = payload as IOnUpdateStripePayload;
             await stripeUpdateOrder(payload as IOnUpdateStripePayload);
             if (requirements) {
+                await ensureShippingLineSelected();
                 return onRequireOrderData(requirements);
             }
             throw new Error('Invalid payment data for stripe');
