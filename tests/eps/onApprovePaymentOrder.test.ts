@@ -3,7 +3,7 @@ import {
     baseReturnObject,
     walletPayOnApprove
 } from '@boldcommerce/checkout-frontend-library';
-import {hydrateOrder, onApprovePaymentOrder} from 'src/eps';
+import {hydrateOrder, onApprovePaymentOrder, requireShippingBeforeApproval} from 'src/eps';
 import {displayOrderProcessingScreen, processOrder} from 'src/library';
 import {actionAddError} from 'src/action';
 import {
@@ -15,14 +15,16 @@ import {
 import {
     formatApplePayContactToCheckoutAddress,
     formatBraintreePaypalAddress,
-    formatShippingAddressGoogle, formatStripeShippingAddress
+    formatShippingAddressGoogle, formatStripeBillingAddress, formatStripeShippingAddress
 } from 'src/utils';
 import {initialDataMock} from 'src/mocks';
 jest.mock('src/utils/formatApplePayContactToCheckoutAddress');
 jest.mock('src/eps/hydrateOrder');
+jest.mock('src/eps/ensureShippingLineSelected');
 jest.mock('src/utils/formatShippingAddressGoogle');
 jest.mock('src/utils/formatBraintreePaypalAddress');
 jest.mock('src/utils/formatStripeShippingAddress');
+jest.mock('src/utils/formatStripeBillingAddress');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/walletPay/walletPayOnApprove');
 jest.mock('src/library/displayOrderProcessingScreen');
 jest.mock('src/library/processOrder');
@@ -34,6 +36,7 @@ const processOrderMock = mocked(processOrder, true);
 const actionAddErrorMock = mocked(actionAddError, true);
 const formatApplePayContactToCheckoutAddressMock = mocked(formatApplePayContactToCheckoutAddress, true);
 const hydrateOrderMock = mocked(hydrateOrder, true);
+const requireShippingBeforeApprovalMock = mocked(requireShippingBeforeApproval, true);
 const formatShippingAddressGoogleMock = mocked(formatShippingAddressGoogle, true);
 const formatBraintreePaypalAddressMock = mocked(formatBraintreePaypalAddress, true);
 const formatStripeShippingAddressMock = mocked(formatStripeShippingAddress, true);
@@ -44,6 +47,7 @@ describe('testing onApprovePaymentOrder', () => {
     const historyMock = jest.fn();
     beforeEach(() => {
         jest.resetAllMocks();
+        requireShippingBeforeApprovalMock.mockResolvedValue(undefined);
     });
 
     test('testing with ppcp type', async () => {
@@ -266,5 +270,81 @@ describe('testing onApprovePaymentOrder', () => {
         expect(dispatchMock).toHaveBeenCalledWith(displayOrderProcessingScreenMock);
         expect(processOrderMock).toHaveBeenCalledTimes(1);
         expect(actionAddErrorMock).toHaveBeenCalledTimes(0);
+    });
+
+    describe('shipping is on the order before the payment is captured', () => {
+        const approvedPayPal = () => {
+            const paymentReturn = {...baseReturnObject};
+            paymentReturn.success = true;
+            walletPayOnApproveMock.mockReturnValue(Promise.resolve(paymentReturn));
+        };
+
+        test('PayPal (Bold gateway): checked after the approval call and before the order is processed', async () => {
+            approvedPayPal();
+            const order: Array<string> = [];
+            requireShippingBeforeApprovalMock.mockImplementation(async () => { order.push('check'); });
+            processOrderMock.mockImplementation((() => { order.push('process'); return jest.fn(); }) as never);
+
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '234'}, {data: '123'});
+
+            expect(requireShippingBeforeApprovalMock).toHaveBeenCalledWith(dispatchMock);
+            expect(order).toEqual(['check', 'process']);
+        });
+
+        test('PayPal (Bold gateway): when shipping is not on the order nothing is processed', async () => {
+            approvedPayPal();
+            requireShippingBeforeApprovalMock.mockRejectedValue(new Error('Shipping is not on the order'));
+
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '234'}, {data: '123'})).rejects.toThrow('Shipping is not on the order');
+
+            expect(processOrderMock).not.toHaveBeenCalled();
+            expect(dispatchMock).not.toHaveBeenCalledWith(displayOrderProcessingScreenMock);
+        });
+
+        test('PayPal (Bold gateway): a failed approval is not checked and shows its own error', async () => {
+            walletPayOnApproveMock.mockReturnValue(Promise.resolve({...baseReturnObject}));
+
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '234'}, {data: '123'});
+
+            expect(requireShippingBeforeApprovalMock).not.toHaveBeenCalled();
+            expect(actionAddErrorMock).toHaveBeenCalledTimes(1);
+        });
+
+        test('Braintree PayPal: checked after the order is hydrated and before processing; failure stops it', async () => {
+            const payload = {
+                gateway_type: 'braintree',
+                payment_data: {
+                    payment_type: 'paypal', locale: 'en', is_wallet_pay: true,
+                    shipping_address: {line1: 'a'}, billing_address: {line1: 'a'},
+                    customer: {first_name: 'A', last_name: 'B', email_address: 'a@b.c'},
+                },
+            } as unknown as IBraintreePaypalOnApprovePayload;
+            formatBraintreePaypalAddressMock.mockReturnValue({} as never);
+            const order: Array<string> = [];
+            hydrateOrderMock.mockImplementation(async () => { order.push('hydrate'); });
+            requireShippingBeforeApprovalMock.mockImplementation(async () => { order.push('check'); throw new Error('Shipping is not on the order'); });
+
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'braintree', {payment_id: '1'}, payload)).rejects.toThrow('Shipping is not on the order');
+
+            expect(order).toEqual(['hydrate', 'check']);
+            expect(processOrderMock).not.toHaveBeenCalled();
+        });
+
+        test('Stripe: checked after hydrate, failure stops it before processing', async () => {
+            const payload = {
+                payment_data: {
+                    customer: {payerName: 'A B', payerEmail: 'a@b.c', payerPhone: '1'},
+                    shipping_address: {phone: '1'}, card: {},
+                },
+            } as unknown as IOnApproveStripePayload;
+            formatStripeShippingAddressMock.mockReturnValue({} as never);
+            mocked(formatStripeBillingAddress, true).mockReturnValue({} as never);
+            requireShippingBeforeApprovalMock.mockRejectedValue(new Error('Shipping is not on the order'));
+
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'stripe', {payment_id: '1'}, payload)).rejects.toThrow('Shipping is not on the order');
+
+            expect(hydrateOrderMock).toHaveBeenCalledTimes(1);
+            expect(processOrderMock).not.toHaveBeenCalled();
+        });
     });
 });

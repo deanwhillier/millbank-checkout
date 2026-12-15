@@ -5,6 +5,7 @@ import {handleErrorIfNeeded} from 'src/utils';
 import {getSummaryStateFromLib} from 'src/library';
 import {actionRemoveDiscount, actionSetLoaderAndDisableButton} from 'src/action';
 import {API_RETRY} from 'src/constants';
+import {markWalletOrderTotalStale} from 'src/eps/walletOrderTotal';
 
 export function deleteDiscounts(code: string) {
     return async function deleteDiscountsThunk(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
@@ -13,6 +14,8 @@ export function deleteDiscounts(code: string) {
         handleErrorIfNeeded(response, dispatch, getState);
 
         if(response.success) {
+            // the page changed the total: an amount a wallet sheet was shown earlier is stale
+            markWalletOrderTotalStale();
             await dispatch(getSummaryStateFromLib);
             if (epsBoldPayment && epsBoldPayment.updateOrderTotal) {
                 const {application_state: appState} = getState().data;

@@ -65,3 +65,4 @@ export * from './syncEmailNoteAttribute';
 export * from './notifyOrderComplete';
 export * from './validateAddressOnTrigger';
 export * from './validateAddressesBeforeOrder';
+export * from './verifyShippingBeforePayment';

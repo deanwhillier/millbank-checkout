@@ -4,6 +4,7 @@ import {actionRemoveDiscount, actionSetLoaderAndDisableButton} from 'src/action'
 import {deleteDiscounts, getSummaryStateFromLib} from 'src/library';
 import {initialDataMock, stateMock} from 'src/mocks';
 import {handleErrorIfNeeded} from 'src/utils';
+import {isWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/discounts');
 jest.mock('src/action');
@@ -55,6 +56,26 @@ describe('testing delete Discount Thunk Action', () => {
             expect(dispatchMock).not.toHaveBeenCalledWith(getSummaryStateFromLib);
             expect(actionSetLoaderAndDisableButtonMock).toHaveBeenCalled();
         });
+    });
+
+    test('N2: a removed discount marks the amount a wallet sheet was shown as stale', async () => {
+        resetWalletOrderTotal();
+        setWalletOrderTotalShown(5000);
+        addDiscountMock.mockReturnValue(Promise.resolve({...baseReturnObject, success: true}));
+
+        await deleteDiscounts('TEST')(dispatchMock, getStateMock);
+
+        expect(isWalletOrderTotalStale()).toBe(true);
+    });
+
+    test('N2: a failed removal does not mark it', async () => {
+        resetWalletOrderTotal();
+        setWalletOrderTotalShown(5000);
+        addDiscountMock.mockReturnValue(Promise.resolve({...baseReturnObject}));
+
+        await deleteDiscounts('TEST')(dispatchMock, getStateMock);
+
+        expect(isWalletOrderTotalStale()).toBe(false);
     });
 
 });

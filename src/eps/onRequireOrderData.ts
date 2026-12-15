@@ -1,5 +1,6 @@
 import {IOrderDataPayload, IRequirementDataType} from 'src/types';
 import {getTotals} from 'src/utils';
+import {setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {getApplicationState} from '@boldcommerce/checkout-frontend-library';
 
 export async function onRequireOrderData(requirements: Array<IRequirementDataType>):Promise<IOrderDataPayload> {
@@ -37,6 +38,7 @@ export async function onRequireOrderData(requirements: Array<IRequirementDataTyp
                 }));
                 break;
             case 'totals':
+                setWalletOrderTotalShown(totals.totalOrder);
                 dataPayload[rq] = {
                     order_total: totals.totalOrder,
                     order_balance: totals.totalAmountDue,
