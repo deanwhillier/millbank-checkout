@@ -8,7 +8,7 @@ import {
     IBatchableRequest
 } from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
-import {markAddressPosted} from 'src/utils';
+import {markAddressPosted, markShippingLinesFetched} from 'src/utils';
 import {
     getPayloadForPostBillingAddress,
     getPayloadForPostShippingAddress,
@@ -21,6 +21,8 @@ import {actionSetAppStateValid, actionSetButtonDisable, actionSetLoader} from 's
 export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPostBillingAddress: boolean, digitalProductOnly: boolean) {
     return async function batchRequestOnePageThunk(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
         const batch : Array<IBatchableRequest> = [];
+        // the address the lines are fetched for
+        const shippingAtRequest = {...getState().data.application_state.addresses.shipping};
         let hasShippingRequest = false;
 
         //post shipping address
@@ -66,6 +68,9 @@ export function batchRequestOnePage(batchPostShippingAddress: boolean, batchPost
                 }
                 if (postedBilling && accepted('/addresses/billing')) {
                     markAddressPosted(Constants.BILLING, postedBilling.payload as never, getBillingAddress());
+                }
+                if (hasShippingRequest && accepted('/shipping_lines')) {
+                    markShippingLinesFetched(shippingAtRequest);
                 }
                 await (validateBatchResponse(dispatch, getState, response)).then(() => {
                     if(hasShippingRequest){

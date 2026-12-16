@@ -64,5 +64,6 @@ export * from './setShippingLineAsValid';
 export * from './syncEmailNoteAttribute';
 export * from './notifyOrderComplete';
 export * from './validateAddressOnTrigger';
+export * from './refreshStaleShippingLines';
 export * from './validateAddressesBeforeOrder';
 export * from './verifyShippingBeforePayment';

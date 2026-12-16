@@ -3,8 +3,8 @@ import {IOrderInitialization} from 'src/types';
 import {getBillingAddress, getShippingAddress} from '@boldcommerce/checkout-frontend-library';
 import {Constants} from 'src/constants';
 import {actionRemoveErrorByAddressType, actionSetAppStateValid, actionSetLoader, actionUpdateBillingAsShipping} from 'src/action';
-import {clearAddressRejected, isAddressComplete, isAddressHeldByBold, markAddressAttempted, wasAddressAttempted, wasAddressRejected} from 'src/utils';
-import {validateBillingAddress, validateShippingAddress} from 'src/library';
+import {areShippingLinesStale, clearAddressRejected, isAddressComplete, isAddressHeldByBold, markAddressAttempted, wasAddressAttempted, wasAddressRejected} from 'src/utils';
+import {refreshStaleShippingLines, validateBillingAddress, validateShippingAddress} from 'src/library';
 
 /**
  * Runs the address validation for one address type, but only when it is worth it: the address is complete, it has not
@@ -16,7 +16,16 @@ export function validateAddressOnTrigger(type: string) {
         const address = state.data.application_state.addresses[type === Constants.SHIPPING ? 'shipping' : 'billing'];
         const libraryAddress = type === Constants.SHIPPING ? getShippingAddress() : getBillingAddress();
 
-        if (!isAddressComplete(address, state.data.initial_data.country_info) || wasAddressAttempted(type, address)) {
+        if (!isAddressComplete(address, state.data.initial_data.country_info)) {
+            return;
+        }
+        // Bold holds the address but its shipping lines fetch failed: fetch the lines again (no address post)
+        if (type === Constants.SHIPPING && !wasAddressRejected(type) && areShippingLinesStale(address)
+            && isAddressHeldByBold(type, address, libraryAddress)) {
+            await dispatch(refreshStaleShippingLines());
+            return;
+        }
+        if (wasAddressAttempted(type, address)) {
             return;
         }
         if (isAddressHeldByBold(type, address, libraryAddress)) {

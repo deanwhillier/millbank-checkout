@@ -43,7 +43,7 @@ describe('validateAddressOnTrigger: shipping-lines loader after an address is co
 
     test.each([
         ['strictly equal', held],
-        ['equal after normalisation (abbreviation)', {...held, address_line_1: '1 Main Street'}],
+        ['equal apart from letter case and spaces', {...held, address_line_1: ` ${held.address_line_1.toUpperCase()} `}],
     ])('shipping, billing same as shipping, %s: the loader ends off and the address is valid', async (_name, corrected) => {
         getShippingAddressMock.mockReturnValue({...held} as never);
         getBillingAddressMock.mockReturnValue({...held} as never);

@@ -9,12 +9,13 @@ import {markWalletOrderTotalStale} from 'src/eps/walletOrderTotal';
 
 // Shipping line changes still running (the change call, taxes, summary refresh). The Complete order address guard and the
 // shipping check before payment wait on this.
-let shippingLineChangesInFlight = 0;
+const NO_SHIPPING_LINE_CHANGES = 0;
+let shippingLineChangesInFlight = NO_SHIPPING_LINE_CHANGES;
 // A pick the shopper made that its debounced post has not started yet: the loader stays on until that post has run.
 let shippingLinePickPending = false;
 
 export function isShippingLineChangeInFlight(): boolean {
-    return shippingLineChangesInFlight > 0;
+    return shippingLineChangesInFlight > NO_SHIPPING_LINE_CHANGES;
 }
 
 export function markShippingLinePickPending(): void {
@@ -58,7 +59,7 @@ export async function postShippingLines(dispatch: Dispatch, getState: () => IOrd
             shippingLineChangesInFlight--;
             // The loader stays on while another change runs or a newer pick waits for its debounced post (that post
             // clears it). A change that threw always releases it, so the page is never left locked.
-            if (shippingLineChangesInFlight === 0 && (!settled || !shippingLinePickPending)) {
+            if (shippingLineChangesInFlight === NO_SHIPPING_LINE_CHANGES && (!settled || !shippingLinePickPending)) {
                 // the page and the library may disagree (out-of-order answers): show what the library holds, compared by id only
                 if (settled && getState().data.application_state.shipping.selected_shipping?.id !== getShipping().selected_shipping?.id) {
                     await dispatch(getShippingFromLib);
@@ -69,7 +70,7 @@ export async function postShippingLines(dispatch: Dispatch, getState: () => IOrd
         return;
     }
 
-    if (shippingLineChangesInFlight === 0) {
+    if (shippingLineChangesInFlight === NO_SHIPPING_LINE_CHANGES) {
         dispatch(actionSetLoaderAndDisableButton('shippingPageButton' , false));
     }
 }

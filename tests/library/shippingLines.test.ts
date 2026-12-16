@@ -94,7 +94,8 @@ describe('testing shippingLines', () => {
 
         expect(actionSetLoaderMock).toHaveBeenCalledWith('shippingLines', true);
         expect(shippingLinesMock).toHaveBeenCalledTimes(1);
-        expect(getState).not.toHaveBeenCalled();
+        // the form's address is read once, before the request
+        expect(getState).toHaveBeenCalledTimes(1);
         expect(mockDispatch).not.toHaveBeenCalledWith(generateTaxesMock);
 
     });
@@ -109,7 +110,8 @@ describe('testing shippingLines', () => {
         expect(actionSetLoaderMock).toHaveBeenCalledTimes(1);
         expect(actionSetButtonDisableMock).not.toHaveBeenCalled();
         expect(actionSetLoaderMock).toHaveBeenCalledWith('shippingLines', true);
-        expect(getState).not.toHaveBeenCalled();
+        // the form's address is read once, before the request
+        expect(getState).toHaveBeenCalledTimes(1);
         expect(mockDispatch).not.toHaveBeenCalledWith(getSummaryStateFromLibMock);
         expect(mockDispatch).not.toHaveBeenCalledWith(generateTaxesMock);
     });

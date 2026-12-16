@@ -9,14 +9,14 @@ import {
 import {actionSetAppStateValid} from 'src/action';
 import {API_RETRY, Constants, defaultAddressState} from 'src/constants';
 import {setShippingAddressAsValid, updateExternalPaymentGatewayShippingAddress} from 'src/library';
-import {compareAddresses, handleErrorIfNeeded} from 'src/utils';
+import {isSameAddress, handleErrorIfNeeded} from 'src/utils';
 
 export async function postShippingAddress(dispatch: Dispatch, getState: () => IOrderInitialization): Promise<void> {
     const previousShipping: IAddress = getShippingAddress();
     const {data: {application_state: {addresses: {shipping}}}} = getState();
-    const shippingNotChanged = compareAddresses(shipping, previousShipping);
-    const previousShippingEmpty = compareAddresses(previousShipping, defaultAddressState);
-    const shippingEmpty = compareAddresses(shipping, defaultAddressState);
+    const shippingNotChanged = isSameAddress(shipping, previousShipping);
+    const previousShippingEmpty = isSameAddress(previousShipping, defaultAddressState);
+    const shippingEmpty = isSameAddress(shipping, defaultAddressState);
     
     // Not making request if shipping address is same as previous one but allowing it if they are the same
     // but the previousAddress is the same as the default one
