@@ -3,7 +3,7 @@ import {stateMock} from 'src/mocks';
 import {displayOrderProcessingScreen, processOrder, validateAddressesBeforeOrder, verifyShippingBeforePayment} from 'src/library';
 import {actionAddError, actionClearErrors, actionShowHideOverlayContent} from 'src/action';
 import {ITotals} from 'src/types';
-import {callEpsProcessOrder, isOnlyFlashError} from 'src/utils';
+import {callEpsProcessOrder, isOnlyFlashError, SHIPPING_CHANGED_MESSAGE} from 'src/utils';
 import {ILifeField} from '@boldcommerce/checkout-frontend-library';
 
 jest.mock('src/action');
@@ -226,6 +226,7 @@ describe('testing validateCustomerOnLoad', () => {
         expect(processOrderMock).not.toHaveBeenCalled();
         expect(actionShowHideOverlayContent).toHaveBeenCalledWith(false);
         expect(actionAddError).toHaveBeenCalledTimes(1);
+        expect(actionAddError).toHaveBeenCalledWith(expect.objectContaining({message: SHIPPING_CHANGED_MESSAGE}));
     });
 
     describe('S3: the lock holds until the card step has settled', () => {

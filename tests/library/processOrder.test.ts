@@ -1,6 +1,7 @@
 import {
     baseReturnObject,
     httpStatusCode,
+    ILifeField,
     processOrder as processOrderLib,
 } from '@boldcommerce/checkout-frontend-library';
 import {mocked} from 'jest-mock';
@@ -8,7 +9,8 @@ import {HistoryLocationState} from 'react-router';
 import {actionSetAppStateValid, actionShowHideOverlayContent, SET_VALID, SHOW_HIDE_OVERLAY} from 'src/action';
 import {checkErrorAndProceedToNextPage, getApplicationStateFromLib, notifyOrderComplete, processOrder} from 'src/library';
 import {stateMock} from 'src/mocks';
-import {getCheckoutUrl, handleErrorIfNeeded} from 'src/utils';
+import {callEpsProcessOrder, getCheckoutUrl, handleErrorIfNeeded} from 'src/utils';
+import {ITotals} from 'src/types';
 import {errorFields, errorSeverities, errorShowType, errorSubTypes, errorTypes} from 'src/constants';
 import {useRemoveAllFlashErrors} from 'src/hooks';
 
@@ -18,6 +20,7 @@ jest.mock('src/hooks');
 jest.mock('src/library/checkErrorAndProceedToNextPage');
 jest.mock('src/library/notifyOrderComplete');
 jest.mock('src/utils/handleErrorIfNeeded');
+jest.mock('src/utils/callEpsProcessOrder');
 const processOrderLibMock = mocked(processOrderLib, true);
 const actionShowHideOverlayContentMock = mocked(actionShowHideOverlayContent, true);
 const checkErrorAndProceedToNextPageMock = mocked(checkErrorAndProceedToNextPage, true);
@@ -25,6 +28,11 @@ const notifyOrderCompleteMock = mocked(notifyOrderComplete, true);
 const handleErrorIfNeededMock = mocked(handleErrorIfNeeded , true);
 const useRemoveAllFlashErrorsMock = mocked(useRemoveAllFlashErrors , true);
 const actionSetAppStateValidMock = mocked(actionSetAppStateValid , true);
+const callEpsProcessOrderMock = mocked(callEpsProcessOrder, true);
+
+const FIRST_PASS_ORDER_TOTAL = 3499;
+const FIRST_PASS_TOTALS: ITotals = {totalSubtotal: FIRST_PASS_ORDER_TOTAL, totalFees: 0, totalTaxes: 0, totalAdditionalFees: 0, totalOrder: FIRST_PASS_ORDER_TOTAL, totalPaid: 0, totalDiscounts: 0, totalAmountDue: FIRST_PASS_ORDER_TOTAL};
+const CLIENT_SECRET_TOKEN = 'client-secret-token';
 
 describe('testing checkErrorAndProceedToNextPage', () => {
     const dispatch = jest.fn();
@@ -87,11 +95,31 @@ describe('testing checkErrorAndProceedToNextPage', () => {
             expect(handleErrorIfNeededMock).toHaveBeenCalledWith(successReturnObj, dispatch, getState);
             expect(checkErrorAndProceedToNextPageMock).toHaveBeenCalledTimes(0);
             expect(notifyOrderCompleteMock).not.toHaveBeenCalled();
+            expect(callEpsProcessOrderMock).not.toHaveBeenCalled();
             expect(dispatch).toHaveBeenCalledTimes(2);
             expect(dispatch).toHaveBeenCalledWith(setValidAction);
             expect(dispatch).toHaveBeenCalledWith(setValidAction);
 
         });
+    });
+
+    test('a 202 with totals and required life fields hands the first pass totals and the response token to callEpsProcessOrder', async () => {
+        const secondPassThunk = jest.fn();
+        callEpsProcessOrderMock.mockReturnValue(secondPassThunk);
+        const acceptedReturnObj = {...baseReturnObject, success: true, status: httpStatusCode.ACCEPTED, response: {clientSecretToken: CLIENT_SECRET_TOKEN}};
+        processOrderLibMock.mockReturnValueOnce(Promise.resolve(acceptedReturnObj));
+        getState.mockReturnValue({...stateMock, errors: []});
+        const lifeFields: Array<ILifeField> = [];
+        const thankYouLifeFields: Array<ILifeField> = [];
+
+        await processOrder(historyMock, FIRST_PASS_TOTALS, lifeFields, thankYouLifeFields)(dispatch, getState);
+
+        expect(callEpsProcessOrderMock).toHaveBeenCalledTimes(1);
+        expect(callEpsProcessOrderMock.mock.calls[0][1]).toBe(FIRST_PASS_TOTALS);
+        expect(callEpsProcessOrderMock).toHaveBeenCalledWith(historyMock, FIRST_PASS_TOTALS, lifeFields, thankYouLifeFields, CLIENT_SECRET_TOKEN);
+        expect(dispatch).toHaveBeenCalledWith(secondPassThunk);
+        expect(checkErrorAndProceedToNextPageMock).not.toHaveBeenCalled();
+        expect(notifyOrderCompleteMock).not.toHaveBeenCalled();
     });
 
     test('call without errors on state and success false', async () => {
