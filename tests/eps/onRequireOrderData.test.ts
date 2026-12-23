@@ -3,6 +3,7 @@ import {getApplicationState} from '@boldcommerce/checkout-frontend-library';
 import {onRequireOrderData} from 'src/eps';
 import {initialDataMock} from 'src/mocks';
 import {getTotals} from 'src/utils';
+import {forgetShippingChoice, getRememberedShippingCode, rememberWalletShippingTap} from 'src/utils/shippingLineChoice';
 import {ITotals} from 'src/types';
 import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 
@@ -84,5 +85,34 @@ describe('testing onRequireOrderData', () => {
         markWalletOrderTotalStale();
         expect(isWalletOrderTotalStale()).toBe(false);
         expect(getWalletOrderTotalShown()).toBeUndefined();
+    });
+
+    test('the sheet gets the shipping options in checkout\'s order: pickup last', async () => {
+        const lines = [
+            {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'},
+            {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'},
+        ];
+        getApplicationStateMock.mockReturnValue({...initialDataMock.application_state, shipping: {...initialDataMock.application_state.shipping, selected_shipping: lines[1], available_shipping_lines: lines}});
+        const dataPayload = await onRequireOrderData(['shipping_options']);
+        expect(dataPayload.shipping_options?.map(option => option.id)).toEqual(['c', 'p']);
+    });
+
+    test('it records the line it told the sheet was selected, not the first line offered', async () => {
+        const lines = [
+            {id: 'c1', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'},
+            {id: 'c2', description: 'Express', amount: 40, code: 'COURIER-EXPRESS'},
+            {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'},
+        ];
+        forgetShippingChoice();
+        // the second line is the selected one; the first offered line is a different one
+        getApplicationStateMock.mockReturnValue({...initialDataMock.application_state, shipping: {...initialDataMock.application_state.shipping, selected_shipping: lines[1], available_shipping_lines: lines}});
+        await onRequireOrderData(['shipping_options']);
+
+        // the option the sheet shows is not a tap, another one is
+        rememberWalletShippingTap(lines[1]);
+        expect(getRememberedShippingCode()).toBe('');
+        rememberWalletShippingTap(lines[0]);
+        expect(getRememberedShippingCode()).toBe('COURIER-FLAT-FEE');
+        forgetShippingChoice();
     });
 });

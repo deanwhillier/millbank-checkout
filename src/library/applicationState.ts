@@ -1,4 +1,5 @@
 import {Dispatch} from 'redux';
+import {orderShippingLines} from 'src/utils/shippingLineChoice';
 import {
     getApplicationState,
     getBillingAddress,
@@ -136,7 +137,8 @@ export async function getShippingFromLib(dispatch: Dispatch): Promise<void> {
         };
     }
     dispatch(actionUpdateSelectedShippingLine(selectedShippingLine));
-    dispatch(actionUpdateAvailableShippingLines(shipping.available_shipping_lines));
+    // the one place Bold's lines enter the store: pickup last, the rest as received
+    dispatch(actionUpdateAvailableShippingLines(orderShippingLines(shipping.available_shipping_lines)));
     dispatch(actionUpdateShippingLinesTaxes(shipping.taxes));
     dispatch(actionUpdateShippingLinesDiscount(shipping.discounts));
 }

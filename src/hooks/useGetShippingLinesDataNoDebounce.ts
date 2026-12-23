@@ -1,4 +1,5 @@
 import {useDispatch} from 'react-redux';
+import {rememberShippingChoice} from 'src/utils/shippingLineChoice';
 import {IShippingLinesHookProps} from 'src/types';
 import {
     useGetAvailableShippingLines,
@@ -29,6 +30,8 @@ export function useGetShippingLinesDataNoDebounce(): IShippingLinesHookProps {
         const value = e.target.value;
         const shippingLine = shippingLines.find(o => useShippingLineCode ? o.code === value : o.id === value);
         if (shippingLine) {
+            // a click in the list is the shopper's choice: remember it by code for when the lines change
+            rememberShippingChoice(shippingLine);
             dispatch(actionSetSelectedShippingLine(shippingLine));
             dispatch(actionOrderTotal(shippingLine.amount - selectedLine.amount + orderTotal));
         }

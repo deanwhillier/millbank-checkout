@@ -3,33 +3,31 @@ import {
     estimateTaxes,
     getOrderInitialData,
     getRefreshedApplicationState,
-    getShipping,
     getShippingAddress,
     setTaxes,
 } from '@boldcommerce/checkout-frontend-library';
 import {Dispatch} from 'redux';
 import {API_RETRY} from 'src/constants';
 import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
+import {getOrderedShipping, isSameShippingLine, pickShippingLine} from 'src/utils/shippingLineChoice';
 import {getWalletOrderTotalShown, isWalletOrderTotalStale, resetWalletOrderTotal} from 'src/eps/walletOrderTotal';
 
-const FIRST_OFFERED_LINE_INDEX = 0;
-
 /**
- * Wallet sheets: when the order ships and Bold has no selected line (or one that is not offered any more), selects the first
- * offered line, which is the line the sheet then shows as selected (onRequireOrderData reads the order after this runs).
+ * Wallet sheets: when the order ships, makes the selected line the one `pickShippingLine` names: the line the shopper chose when it
+ * is offered, else Bold's line unless it is pickup or the custom quote, else the first offered line (pickup is last in the list).
+ * The sheet then shows that line as selected (onRequireOrderData reads the order after this runs).
  * Only for the update callbacks that hand the order data back to the sheet. Runs while the wallet is still asking for order data, before the
  * shopper approves, so a failure here stops the sheet and nothing has been approved.
  */
 export async function ensureShippingLineSelected(): Promise<void> {
     const {general_settings, requires_shipping: requiresShipping} = getOrderInitialData();
-    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
+    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
     if (!requiresShipping || !shippingLines?.length) {
         return;
     }
 
-    let line = shippingLines.find(offered => !!selectedShipping && offered.id === selectedShipping.id);
-    if (!line) {
-        line = shippingLines[FIRST_OFFERED_LINE_INDEX];
+    const line = pickShippingLine(selectedShipping, shippingLines);
+    if (line && !isSameShippingLine(line, selectedShipping)) {
         const response = await changeShippingLine(line.id, API_RETRY);
         if (!response.success) {
             throw new Error('Unable to set the shipping method');
@@ -45,7 +43,8 @@ export async function ensureShippingLineSelected(): Promise<void> {
 
 /**
  * Check only, never changes the order: reads the order from Bold and throws unless it ships with an offered line selected
- * (or does not need shipping). For the PayPal update, where PayPal has already been answered and can't be told of a change.
+ * (same id and code, or does not need shipping). For the PayPal update, where PayPal has already been answered and can't be told of a change,
+ * so the pickup and custom quote switch of ensureShippingLineSelected is deliberately not applied here.
  */
 export async function confirmShippingLineOnOrder(): Promise<void> {
     const refreshed = await getRefreshedApplicationState();
@@ -55,8 +54,8 @@ export async function confirmShippingLineOnOrder(): Promise<void> {
     if (!getOrderInitialData().requires_shipping) {
         return;
     }
-    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
-    if (!selectedShipping || !(shippingLines ?? []).some(offered => offered.id === selectedShipping.id)) {
+    const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
+    if (!selectedShipping || !(shippingLines ?? []).some(offered => isSameShippingLine(offered, selectedShipping))) {
         throw new Error('Shipping is not on the order');
     }
 }

@@ -4,6 +4,7 @@ import { stateMock } from 'src/mocks';
 import { actionSetLoader, actionSetButtonDisable, actionSetSelectedShippingLine, actionSetAppStateValid } from 'src/action/appAction';
 import { mocked } from 'jest-mock';
 import {generateTaxes, getShippingFromLib, getSummaryStateFromLib, postShippingLines} from 'src/library';
+import {forgetShippingChoice, rememberShippingChoice} from 'src/utils/shippingLineChoice';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/shipping');
 jest.mock('src/action/appAction');
@@ -237,4 +238,28 @@ describe('testing shippingLines', () => {
         expect(actionSetLoaderMock).toHaveBeenCalledWith('shippingLines', false);
     });
 
+    test('after an address change the shopper\'s remembered code is selected again, and pickup nobody chose is not kept', async () => {
+        const courier = {id: 'c1', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'};
+        const express = {id: 'e1', description: 'Express', amount: 40, code: 'COURIER-QUOTE|7|EXP'};
+        const pickup = {id: 'p1', description: 'Pickup – Free', amount: 0, code: 'PICKUP'};
+        const stateWith = (selected: typeof pickup) => ({
+            ...stateMock,
+            data: {...stateMock.data, application_state: {...stateMock.data.application_state,
+                shipping: {...stateMock.data.application_state.shipping, selected_shipping: selected, available_shipping_lines: [courier, express, pickup]}}},
+        });
+        shippingLinesMock.mockResolvedValue({...returnObject, success: true});
+
+        // nobody chose pickup: the first line is selected
+        getState.mockReturnValue(stateWith(pickup));
+        await shippingLines.shippingLines(true)(mockDispatch, getState);
+        expect(actionSetSelectedShippingLine).toHaveBeenLastCalledWith(courier);
+
+        // the shopper clicked express earlier: it is selected again whatever Bold holds
+        rememberShippingChoice(express);
+        getState.mockReturnValue(stateWith(courier as never));
+        await shippingLines.shippingLines(true)(mockDispatch, getState);
+        expect(actionSetSelectedShippingLine).toHaveBeenLastCalledWith(express);
+        forgetShippingChoice();
+        expect(mockDispatch).toHaveBeenCalledWith(postShippingLinesMock);
+    });
 });

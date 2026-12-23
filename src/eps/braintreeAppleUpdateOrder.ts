@@ -1,7 +1,5 @@
-import {
-    getShipping
-} from '@boldcommerce/checkout-frontend-library';
 import {IApplePayOnUpdatePayload} from 'src/types';
+import {getOrderedShipping} from 'src/utils/shippingLineChoice';
 import {formatApplePayContactToCheckoutAddress} from 'src/utils';
 import {updateOnShippingMethodSelected} from 'src/eps/updateOnShippingMethodSelected';
 import {updateOnShippingContactSelected} from 'src/eps/updateOnShippingContactSelected';
@@ -15,7 +13,7 @@ export async function braintreeAppleUpdateOrder(payload: IApplePayOnUpdatePayloa
         await updateOnShippingContactSelected(shippingAddress);
     }
     if (shipping_options) {
-        const {available_shipping_lines: shippingLines} = getShipping();
+        const {available_shipping_lines: shippingLines} = getOrderedShipping();
         const option = shippingLines.find(line => line.id === (shipping_options as ApplePayShippingMethod).identifier);
         if (option) {
             await updateOnShippingMethodSelected(option);

@@ -15,6 +15,7 @@ import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalS
 import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
 import {API_RETRY} from 'src/constants';
 import {initialDataMock} from 'src/mocks';
+import {forgetShippingChoice, getRememberedShippingCode, rememberShippingChoice} from 'src/utils/shippingLineChoice';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/state');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/order');
@@ -33,6 +34,10 @@ const verifyShippingBeforePaymentMock = mocked(verifyShippingBeforePayment, true
 
 const lineA: IShippingLine = {id: 'a', description: 'A', amount: 100, code: ''};
 const lineB: IShippingLine = {id: 'b', description: 'B', amount: 200, code: ''};
+const pickupLine: IShippingLine = {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'};
+const quoteLine: IShippingLine = {id: 'q', description: 'Request a custom shipping quote', amount: 0, code: 'CUSTOM-QUOTE'};
+const courierLine: IShippingLine = {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'};
+const offered = (...lines: Array<IShippingLine>) => ({selected_shipping: null, available_shipping_lines: lines, taxes: [], discounts: []});
 const ok = {...baseReturnObject, success: true};
 const failed = {...baseReturnObject, success: false};
 
@@ -222,5 +227,64 @@ describe('testing requireShippingBeforePayment', () => {
         dispatch.mockResolvedValue({ok: true, totals: {totalOrder: 5000}, sendTotalToPaymentSdk: send});
         await requireShippingBeforePayment(dispatch);
         expect(send).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('ensureShippingLineSelected: order and remembered choice', () => {
+    beforeEach(() => {
+        jest.resetAllMocks();
+        forgetShippingChoice();
+        getOrderInitialDataMock.mockReturnValue(initialData(true, false));
+        getShippingAddressMock.mockReturnValue(initialDataMock.application_state.addresses.shipping);
+        changeShippingLineMock.mockResolvedValue(ok);
+        setTaxesMock.mockResolvedValue(ok);
+    });
+
+    test('with no selection and Bold sending pickup first, the first line after the reorder is selected, not pickup', async () => {
+        getShippingMock.mockReturnValue({...offered(pickupLine, courierLine)} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).toHaveBeenCalledWith('c', API_RETRY);
+    });
+
+    test('pickup and the custom quote, both $0: the custom quote is first, pickup last', async () => {
+        getShippingMock.mockReturnValue({...offered(pickupLine, quoteLine)} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).toHaveBeenCalledWith('q', API_RETRY);
+    });
+
+    test('pickup that Bold selected and nobody chose is switched to the first line', async () => {
+        getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: pickupLine} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).toHaveBeenCalledWith('c', API_RETRY);
+        expect(getRememberedShippingCode()).toBe('');
+    });
+
+    test('pickup the shopper chose is kept', async () => {
+        rememberShippingChoice(pickupLine);
+        getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: pickupLine} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).not.toHaveBeenCalled();
+    });
+
+    test('the remembered code is selected again when the lines changed', async () => {
+        rememberShippingChoice(courierLine);
+        getShippingMock.mockReturnValue({...offered({...quoteLine}, {...courierLine, id: 'c2'}, pickupLine), selected_shipping: quoteLine} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).toHaveBeenCalledWith('c2', API_RETRY);
+    });
+
+    test('a selected line with the id of an offered line but another code is not that line: the first line is set', async () => {
+        getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: {...pickupLine, id: 'c'}} as never);
+        await ensureShippingLineSelected();
+        expect(changeShippingLineMock).toHaveBeenCalledWith('c', API_RETRY);
+    });
+
+    test('confirmShippingLineOnOrder compares id and code and never changes the line', async () => {
+        getRefreshedApplicationStateMock.mockResolvedValue(ok);
+        getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: {...pickupLine, id: 'c'}} as never);
+        await expect(confirmShippingLineOnOrder()).rejects.toThrow('Shipping is not on the order');
+        getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: pickupLine} as never);
+        await expect(confirmShippingLineOnOrder()).resolves.toBeUndefined();
+        expect(changeShippingLineMock).not.toHaveBeenCalled();
     });
 });

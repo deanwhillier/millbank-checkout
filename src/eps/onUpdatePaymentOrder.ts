@@ -1,4 +1,5 @@
-import {getShipping, IWalletPayOnShippingRequest, walletPayOnShipping} from '@boldcommerce/checkout-frontend-library';
+import {IWalletPayOnShippingRequest, walletPayOnShipping} from '@boldcommerce/checkout-frontend-library';
+import {getOrderedShipping} from 'src/utils/shippingLineChoice';
 import {
     IApplePayOnUpdatePayload,
     IBraintreePaypalOnUpdatePaymentPayload,
@@ -41,7 +42,7 @@ export async function onUpdatePaymentOrder(type: IGatewayType, payload: IPayload
                     await updateOnShippingContactSelected(shippingAddress);
                 }
                 if (shipping_options) {
-                    const {available_shipping_lines: shippingLines} = getShipping();
+                    const {available_shipping_lines: shippingLines} = getOrderedShipping();
                     const option = shippingLines.find(line =>
                         line.id === (shipping_options as ApplePayShippingMethod).identifier
                         || line.id === (shipping_options as GooglePaySelectionOption).id

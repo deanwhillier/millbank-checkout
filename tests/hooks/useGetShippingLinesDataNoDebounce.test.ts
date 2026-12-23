@@ -12,6 +12,7 @@ import {stateMock} from 'src/mocks';
 import {act} from '@testing-library/react';
 import {actionOrderTotal, actionSetLoaderAndDisableButton} from 'src/action';
 import {initialDataMock} from 'src/mocks';
+import {forgetShippingChoice, getRememberedShippingCode} from 'src/utils/shippingLineChoice';
 
 const store = {
     data: initialDataMock,
@@ -102,4 +103,21 @@ describe('Testing hook useGetShippingLinesDataNoDebounce', () => {
         expect(actionSetLoaderAndDisableButtonMock).toHaveBeenCalledTimes(0);
     });
 
+    test('a click on a line remembers its code', () => {
+        forgetShippingChoice();
+        const lines = [
+            {id: 'c1', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'},
+            {id: 'p1', description: 'Pickup – Free', amount: 0, code: 'PICKUP'},
+        ];
+        useGetAvailableShippingLinesMock.mockReturnValue(lines);
+        useGetSelectShippingLineMock.mockReturnValue(lines[0]);
+        const {result} = renderHook(() => useGetShippingLinesDataNoDebounce());
+
+        act(() => {
+            result.current.handleChange({target: {value: 'COURIER-FLAT-FEE'}});
+        });
+
+        expect(getRememberedShippingCode()).toBe('COURIER-FLAT-FEE');
+        forgetShippingChoice();
+    });
 });

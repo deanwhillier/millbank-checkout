@@ -192,4 +192,11 @@ describe('testing function validateApplicationStateData', () => {
             const result = validateApplicationStateData(appData);
             expect(result).toStrictEqual(expected);
         });
+
+    test('the initial lines are stored with the pickup line last', () => {
+        const pickup: IShippingLine = {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'};
+        const courier: IShippingLine = {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'};
+        const result = validateApplicationStateData({...appData, shipping: {...appData.shipping, available_shipping_lines: [pickup, courier]}});
+        expect(result.shipping.available_shipping_lines).toEqual([courier, pickup]);
+    });
 });

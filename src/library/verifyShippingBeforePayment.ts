@@ -11,6 +11,7 @@ import {
     getSummaryStateFromLib,
 } from 'src/library/applicationState';
 import {isShippingLineChangeInFlight} from 'src/library/postShippingLines';
+import {isSameShippingLine} from 'src/utils/shippingLineChoice';
 
 export const SHIPPING_CHECK_POLL_INTERVAL_MS = 100;
 export const SHIPPING_CHECK_TIMEOUT_MS = 15000;
@@ -34,7 +35,7 @@ const isShippingBusy = (state: IOrderInitialization): boolean =>
 
 const hasUsableShippingLine = (state: IOrderInitialization): boolean => {
     const {selected_shipping: selected, available_shipping_lines: available} = state.data.application_state.shipping;
-    return !!selected && typeof selected.id === 'string' && selected.id !== '' && (available ?? []).some(line => line.id === selected.id);
+    return !!selected && typeof selected.id === 'string' && selected.id !== '' && (available ?? []).some(line => isSameShippingLine(line, selected));
 };
 
 /**
