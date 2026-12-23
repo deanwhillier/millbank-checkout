@@ -1,4 +1,5 @@
 import {useDispatch} from 'react-redux';
+import {rememberShippingChoice} from 'src/utils/shippingLineChoice';
 import {IShippingLinesHookProps} from 'src/types';
 import {useGetAvailableShippingLines, useGetSelectShippingLine} from 'src/hooks';
 import {useCallback} from 'react';
@@ -27,6 +28,8 @@ export function useGetShippingLinesData(): IShippingLinesHookProps {
         const shippingLine = shippingLines.find(o => useShippingLineCode ? o.code === value : o.id === value);
         if (shippingLine) {
             dispatch(actionSetLoaderAndDisableButton('shippingPageButton', true));
+            // a click in the list is the shopper's choice: remember it by code for when the lines change
+            rememberShippingChoice(shippingLine);
             dispatch(actionSetSelectedShippingLine(shippingLine));
             markShippingLinePickPending();
             dispatch(debounceApiCall);

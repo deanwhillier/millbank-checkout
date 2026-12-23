@@ -1,4 +1,5 @@
 import {defaultAddressState, defaultCustomer} from 'src/constants';
+import {orderShippingLines} from 'src/utils/shippingLineChoice';
 import {
     IApplicationState,
     IDiscount,
@@ -17,7 +18,7 @@ export function validateApplicationStateData(appData: IApplicationState): IAppli
     const discount: Array<IDiscount> = appData.discounts;
     const taxes: Array<ITax> = appData.taxes;
     const lineItems: Array<ILineItem> = appData.line_items;
-    const availableShippingLines: Array<IShippingLine> = appData.shipping.available_shipping_lines;
+    const availableShippingLines: Array<IShippingLine> = orderShippingLines(appData.shipping.available_shipping_lines);
     const metaData: IOrderMetaData = appData.order_meta_data;
     let fees = appData.fees;
 

@@ -353,6 +353,14 @@ describe('testing Update Application State Thunk Actions', () => {
         expect(dispatchMock).toHaveBeenCalledWith(actionMock);
     });
 
+    test('getShippingFromLib puts the pickup line last in the lines it stores', () => {
+        const pickupLine = {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'};
+        const courierLine = {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'};
+        getShippingMock.mockReturnValueOnce({...shipping, available_shipping_lines: [pickupLine, courierLine]});
+        getShippingFromLib(dispatchMock);
+        expect(actionUpdateAvailableShippingLinesFuncMock).toHaveBeenCalledWith([courierLine, pickupLine]);
+    });
+
     test('calling getShippingFromLib filled selected_shipping', () => {
         const actionUpdateSelectedShippingLineMock = {
             type: AppActions.UPDATE_SELECTED_SHIPPING_LINE,

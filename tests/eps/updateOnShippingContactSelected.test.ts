@@ -5,6 +5,7 @@ import {
     estimateShippingLines,
     estimateTaxes,
     getOrderInitialData,
+    changeShippingLine,
     getShipping,
     getShippingLines,
     setTaxes,
@@ -24,6 +25,7 @@ const callShippingAddressEndpointMock = mocked(callShippingAddressEndpoint, true
 const getOrderInitialDataMock = mocked(getOrderInitialData, true);
 const setTaxesMock = mocked(setTaxes, true);
 const getShippingLinesMock = mocked(getShippingLines, true);
+const changeShippingLineMock = mocked(changeShippingLine, true);
 
 describe('testing braintreePaypalUpdateOrder', () => {
 
@@ -58,5 +60,21 @@ describe('testing braintreePaypalUpdateOrder', () => {
 
         expect(callShippingAddressEndpointMock).toHaveBeenCalledTimes(1);
         expect(setTaxesMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('with no selected line, pickup sent first by Bold is not the line that gets selected', async () => {
+        const lines = [
+            {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'},
+            {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'},
+        ];
+        getShippingMock.mockReturnValue({selected_shipping: null, available_shipping_lines: lines, taxes: [], discounts: []} as never);
+        estimateShippingLinesMock.mockReturnValue(Promise.resolve({...baseReturnObject, success: true}));
+        estimateTaxesMock.mockReturnValue(Promise.resolve({...baseReturnObject, success: true}));
+        changeShippingLineMock.mockReturnValue(Promise.resolve({...baseReturnObject, success: true}));
+
+        await updateOnShippingContactSelected(initialDataMock.application_state.addresses.shipping);
+
+        expect(changeShippingLineMock).toHaveBeenCalledTimes(1);
+        expect(changeShippingLineMock.mock.calls[0][0]).toBe('c');
     });
 });

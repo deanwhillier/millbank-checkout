@@ -85,4 +85,14 @@ describe('testing onRequireOrderData', () => {
         expect(isWalletOrderTotalStale()).toBe(false);
         expect(getWalletOrderTotalShown()).toBeUndefined();
     });
+
+    test('the sheet gets the shipping options in checkout\'s order: pickup last', async () => {
+        const lines = [
+            {id: 'p', description: 'Pickup – Free', amount: 0, code: 'PICKUP'},
+            {id: 'c', description: 'Courier', amount: 25, code: 'COURIER-FLAT-FEE'},
+        ];
+        getApplicationStateMock.mockReturnValue({...initialDataMock.application_state, shipping: {...initialDataMock.application_state.shipping, selected_shipping: lines[1], available_shipping_lines: lines}});
+        const dataPayload = await onRequireOrderData(['shipping_options']);
+        expect(dataPayload.shipping_options?.map(option => option.id)).toEqual(['c', 'p']);
+    });
 });

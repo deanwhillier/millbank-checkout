@@ -307,3 +307,42 @@ describe('verifyShippingBeforePayment', () => {
         });
     });
 });
+
+describe('verifyShippingBeforePayment: the selected line is compared by id and code', () => {
+    const dispatch = jest.fn();
+    const offeredLines = [{...lineA, code: 'COURIER-FLAT-FEE'}, {...lineB, code: 'PICKUP'}];
+    const stateFor = (selected: IShippingLine): IOrderInitialization => ({
+        ...stateMock,
+        appSetting: {...stateMock.appSetting, epsBoldPayment: null},
+        isLoading: {...stateMock.isLoading},
+        data: {
+            ...stateMock.data,
+            initial_data: {...stateMock.data.initial_data, requires_shipping: true},
+            application_state: {
+                ...stateMock.data.application_state,
+                payments: [], taxes: [], line_items: [], discounts: [],
+                shipping: {...stateMock.data.application_state.shipping, selected_shipping: selected, available_shipping_lines: offeredLines},
+            },
+        },
+    });
+
+    beforeEach(() => {
+        jest.resetAllMocks();
+        isShippingLineChangeInFlightMock.mockReturnValue(false);
+        getRefreshedApplicationStateMock.mockResolvedValue(success);
+        actionAddErrorMock.mockImplementation(((error: unknown) => ({type: 'add-error', error})) as never);
+        dispatch.mockResolvedValue(undefined);
+    });
+
+    test('passes when id and code both match an offered line', async () => {
+        const state = stateFor(offeredLines[1]);
+        expect((await verifyShippingBeforePayment()(dispatch, () => state)).ok).toBe(true);
+    });
+
+    test('blocks when the id is offered but the code is not that line\'s code', async () => {
+        const state = stateFor({...offeredLines[0], code: 'PICKUP'});
+        const result = await verifyShippingBeforePayment()(dispatch, () => state);
+        expect(result.ok).toBe(false);
+        expect(actionAddErrorMock).toHaveBeenCalledTimes(1);
+    });
+});

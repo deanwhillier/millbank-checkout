@@ -1,5 +1,6 @@
 import {IOrderDataPayload, IRequirementDataType} from 'src/types';
 import {getTotals} from 'src/utils';
+import {getOrderedAppStateShippingLines} from 'src/utils/shippingLineChoice';
 import {setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {getApplicationState} from '@boldcommerce/checkout-frontend-library';
 
@@ -30,7 +31,7 @@ export async function onRequireOrderData(requirements: Array<IRequirementDataTyp
                 dataPayload[rq] = appState.addresses.shipping;
                 break;
             case 'shipping_options':
-                dataPayload[rq] = appState.shipping.available_shipping_lines.map(o => ({
+                dataPayload[rq] = getOrderedAppStateShippingLines().map(o => ({
                     label: o.description,
                     amount: o.amount,
                     is_selected: appState.shipping.selected_shipping ? o.id === appState.shipping.selected_shipping.id : false,

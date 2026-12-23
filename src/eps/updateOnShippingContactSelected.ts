@@ -4,13 +4,13 @@ import {
     estimateShippingLines,
     estimateTaxes,
     getOrderInitialData,
-    getShipping,
     getShippingLines,
     IAddress,
     IApiReturnObject,
     setTaxes
 } from '@boldcommerce/checkout-frontend-library';
 import {API_RETRY} from 'src/constants';
+import {getOrderedShipping, pickShippingLine} from 'src/utils/shippingLineChoice';
 
 export async function updateOnShippingContactSelected(address: IAddress): Promise<void> {
     const {general_settings} = getOrderInitialData();
@@ -32,9 +32,10 @@ export async function updateOnShippingContactSelected(address: IAddress): Promis
         let shippingResponseSuccess = true;
 
         if (rsaEnabled) {
-            const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
-            if (!selectedShipping && shippingLines.length > 0) {
-                await changeShippingLine(shippingLines[0].id, API_RETRY);
+            const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
+            const firstLine = pickShippingLine(undefined, shippingLines);
+            if (!selectedShipping && firstLine) {
+                await changeShippingLine(firstLine.id, API_RETRY);
             }
             await getShippingLines(API_RETRY);
             taxResponse = await estimateTaxes(address, API_RETRY);

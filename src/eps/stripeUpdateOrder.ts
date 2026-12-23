@@ -3,7 +3,6 @@ import {
     estimateShippingLines,
     estimateTaxes,
     getOrderInitialData,
-    getShipping,
     getShippingLines,
     IApiErrorResponse,
     setShippingAddress,
@@ -12,6 +11,7 @@ import {
 import {formatStripeShippingAddress} from 'src/utils/formatStripeShippingAddress';
 import {retrieveErrorFromResponse} from 'src/utils';
 import {IOnUpdateStripePayload} from 'src/types';
+import {getOrderedShipping, pickShippingLine} from 'src/utils/shippingLineChoice';
 
 
 export async function stripeUpdateOrder(payload: IOnUpdateStripePayload): Promise<void> {
@@ -33,9 +33,10 @@ export async function stripeUpdateOrder(payload: IOnUpdateStripePayload): Promis
         }
 
         if (shippingLinesResponse && shippingLinesResponse.success) {
-            const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
-            if (!selectedShipping && shippingLines.length > 0) {
-                await changeShippingLine(shippingLines[0].id);
+            const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
+            const firstLine = pickShippingLine(undefined, shippingLines);
+            if (!selectedShipping && firstLine) {
+                await changeShippingLine(firstLine.id);
             }
         } else {
             const error = retrieveErrorFromResponse(shippingLinesResponse) as IApiErrorResponse;

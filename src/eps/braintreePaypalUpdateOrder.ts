@@ -3,7 +3,6 @@ import {
     estimateShippingLines,
     estimateTaxes,
     getOrderInitialData,
-    getShipping,
     getShippingAddress,
     getShippingLines,
     IApiErrorResponse,
@@ -15,6 +14,7 @@ import {
 } from 'src/types';
 import {formatBraintreePaypalPartialShippingAddress, isObjectEquals, retrieveErrorFromResponse, callShippingAddressEndpoint} from 'src/utils';
 import {API_RETRY} from 'src/constants';
+import {getOrderedShipping, pickShippingLine} from 'src/utils/shippingLineChoice';
 
 
 export async function braintreePaypalUpdateOrder(payload: IBraintreePaypalOnUpdatePaymentPayload): Promise<void> {
@@ -38,9 +38,10 @@ export async function braintreePaypalUpdateOrder(payload: IBraintreePaypalOnUpda
             }
 
             if (shippingLinesResponse && shippingLinesResponse.success) {
-                const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getShipping();
-                if (!selectedShipping && shippingLines.length > 0) {
-                    await changeShippingLine(shippingLines[0].id);
+                const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
+                const firstLine = pickShippingLine(undefined, shippingLines);
+                if (!selectedShipping && firstLine) {
+                    await changeShippingLine(firstLine.id);
                 }
             } else {
                 const error = retrieveErrorFromResponse(shippingLinesResponse) as IApiErrorResponse;
@@ -50,7 +51,7 @@ export async function braintreePaypalUpdateOrder(payload: IBraintreePaypalOnUpda
     }
 
     if (shipping_options) {
-        const {available_shipping_lines: shippingLines} = getShipping();
+        const {available_shipping_lines: shippingLines} = getOrderedShipping();
         const option = shippingLines.find(line => line.description === shipping_options.label);
         option && await changeShippingLine(option.id, API_RETRY);
     }
