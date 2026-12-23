@@ -6,6 +6,8 @@ import {
     orderShippingLines,
     pickShippingLine,
     rememberShippingChoice,
+    rememberWalletShippingTap,
+    setShippingShownToSheet,
 } from 'src/utils/shippingLineChoice';
 import {CUSTOM_QUOTE_SHIPPING_CODE, PICKUP_SHIPPING_CODE} from 'src/constants';
 
@@ -120,5 +122,30 @@ describe('rememberShippingChoice', () => {
         rememberShippingChoice({...express, code: ''});
         rememberShippingChoice(undefined);
         expect(getRememberedShippingCode()).toBe('COURIER-FLAT-FEE');
+    });
+});
+
+describe('rememberWalletShippingTap', () => {
+    beforeEach(() => {
+        forgetShippingChoice();
+    });
+
+    test('remembers an option that differs from the one the sheet shows', () => {
+        setShippingShownToSheet(courier);
+        rememberWalletShippingTap(express);
+        expect(getRememberedShippingCode()).toBe('COURIER-QUOTE|7|EXP');
+    });
+
+    test('does not remember the option the sheet shows (matched by code)', () => {
+        setShippingShownToSheet(courier);
+        rememberWalletShippingTap({...courier, id: 'other'});
+        expect(getRememberedShippingCode()).toBe('');
+    });
+
+    test('does not remember anything before a sheet was shown a selected line', () => {
+        rememberWalletShippingTap(express);
+        setShippingShownToSheet(undefined);
+        rememberWalletShippingTap(express);
+        expect(getRememberedShippingCode()).toBe('');
     });
 });

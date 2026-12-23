@@ -15,7 +15,7 @@ import {braintreeAppleUpdateOrder, braintreeGoogleUpdateOrder, braintreePaypalUp
 import {ensureShippingLineSelected} from 'src/eps/ensureShippingLineSelected';
 import {callShippingAddressEndpoint} from 'src/utils';
 import {initialDataMock} from 'src/mocks';
-import {forgetShippingChoice, getRememberedShippingCode, rememberShippingChoice} from 'src/utils/shippingLineChoice';
+import {forgetShippingChoice, getRememberedShippingCode, rememberShippingChoice, setShippingShownToSheet} from 'src/utils/shippingLineChoice';
 
 jest.mock('src/utils/callShippingAddressEndpoint');
 jest.mock('src/eps/onRequireOrderData');
@@ -69,6 +69,8 @@ describe('a shipping option tapped in a wallet sheet is the shopper\'s choice', 
         forgetShippingChoice();
         getOrderInitialDataMock.mockReturnValue({...initialDataMock.initial_data, requires_shipping: true});
         held = courier;
+        // the sheet was last told that the courier line is selected
+        setShippingShownToSheet(courier);
         getShippingMock.mockImplementation(() => ({selected_shipping: held, available_shipping_lines: offered, taxes: [], discounts: []}));
         changeShippingLineMock.mockImplementation(async (id: string) => {
             held = offered.find(line => line.id === id) as IShippingLine;
@@ -97,6 +99,31 @@ describe('a shipping option tapped in a wallet sheet is the shopper\'s choice', 
             await tap(customQuote);
             await ensureShippingLineSelected();
             expect(held).toBe(customQuote);
+        });
+
+        test('an update that carries the option the sheet already shows is not a tap: an unchosen custom quote or pickup still moves to the first line', async () => {
+            for (const shown of [customQuote, pickup]) {
+                forgetShippingChoice();
+                setShippingShownToSheet(shown);
+                held = shown;
+
+                await tap(shown);
+                expect(getRememberedShippingCode()).toBe('');
+                await ensureShippingLineSelected();
+
+                expect(held).toBe(courier);
+                expect(getRememberedShippingCode()).toBe('');
+            }
+        });
+
+        test('an update that carries the shown option keeps an earlier page click', async () => {
+            rememberShippingChoice(express);
+            setShippingShownToSheet(courier);
+            held = courier;
+            await tap(courier);
+            expect(getRememberedShippingCode()).toBe('COURIER-QUOTE|7|EXP');
+            await ensureShippingLineSelected();
+            expect(held).toBe(express);
         });
 
         test('a tap on another line after a page click ends on the tapped line', async () => {

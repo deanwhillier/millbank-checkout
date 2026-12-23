@@ -1,6 +1,6 @@
 import {IOrderDataPayload, IRequirementDataType} from 'src/types';
 import {getTotals} from 'src/utils';
-import {getOrderedAppStateShippingLines} from 'src/utils/shippingLineChoice';
+import {getOrderedAppStateShippingLines, setShippingShownToSheet} from 'src/utils/shippingLineChoice';
 import {setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {getApplicationState} from '@boldcommerce/checkout-frontend-library';
 
@@ -30,14 +30,18 @@ export async function onRequireOrderData(requirements: Array<IRequirementDataTyp
             case 'shipping_address':
                 dataPayload[rq] = appState.addresses.shipping;
                 break;
-            case 'shipping_options':
-                dataPayload[rq] = getOrderedAppStateShippingLines().map(o => ({
+            case 'shipping_options': {
+                const offeredLines = getOrderedAppStateShippingLines();
+                // what the sheet is told is selected: a later update carrying this option is not a tap
+                setShippingShownToSheet(offeredLines.find(o => !!appState.shipping.selected_shipping && o.id === appState.shipping.selected_shipping.id));
+                dataPayload[rq] = offeredLines.map(o => ({
                     label: o.description,
                     amount: o.amount,
                     is_selected: appState.shipping.selected_shipping ? o.id === appState.shipping.selected_shipping.id : false,
                     id: o.id
                 }));
                 break;
+            }
             case 'totals':
                 setWalletOrderTotalShown(totals.totalOrder);
                 dataPayload[rq] = {

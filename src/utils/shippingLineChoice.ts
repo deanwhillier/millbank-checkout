@@ -54,6 +54,22 @@ export function getRememberedShippingCode(): string {
 
 export function forgetShippingChoice(): void {
     rememberedShippingCode = '';
+    shippingCodeShownToSheet = '';
+}
+
+// The code of the line checkout last told a wallet sheet was selected. Wallets send the option they show along with an address
+// change as well as when the shopper taps another one, so only an option that differs from this one is a tap.
+let shippingCodeShownToSheet = '';
+
+export function setShippingShownToSheet(line: IShippingLine | null | undefined): void {
+    shippingCodeShownToSheet = normalizeCode(line?.code);
+}
+
+/** A wallet update carried this shipping option: remember it only when it is not the option the sheet already shows. */
+export function rememberWalletShippingTap(option: IShippingLine | null | undefined): void {
+    if (shippingCodeShownToSheet !== '' && normalizeCode(option?.code) !== shippingCodeShownToSheet) {
+        rememberShippingChoice(option);
+    }
 }
 
 /**

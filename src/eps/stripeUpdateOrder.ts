@@ -11,7 +11,7 @@ import {
 import {formatStripeShippingAddress} from 'src/utils/formatStripeShippingAddress';
 import {retrieveErrorFromResponse} from 'src/utils';
 import {IOnUpdateStripePayload} from 'src/types';
-import {getOrderedShipping, pickShippingLine, rememberShippingChoice} from 'src/utils/shippingLineChoice';
+import {getOrderedShipping, pickShippingLine, rememberWalletShippingTap} from 'src/utils/shippingLineChoice';
 
 
 export async function stripeUpdateOrder(payload: IOnUpdateStripePayload): Promise<void> {
@@ -45,8 +45,8 @@ export async function stripeUpdateOrder(payload: IOnUpdateStripePayload): Promis
     }
 
     if(shipping_options) {
-        // a tap in the wallet's own option list is the shopper's choice
-        rememberShippingChoice(getOrderedShipping().available_shipping_lines.find(line => line.id === shipping_options.id));
+        // a tap in the wallet's own option list is the shopper's choice (the option the sheet already shows is not a tap)
+        rememberWalletShippingTap(getOrderedShipping().available_shipping_lines.find(line => line.id === shipping_options.id));
         const changeShippingResponse = await changeShippingLine(shipping_options.id);
         if(!changeShippingResponse.success){
             const error = retrieveErrorFromResponse(changeShippingResponse) as IApiErrorResponse;
