@@ -1,4 +1,5 @@
 import {Dispatch} from 'redux';
+import {IShippingLine} from '@boldcommerce/checkout-frontend-library';
 import {IOrderInitialization} from 'src/types';
 import {pickShippingLine} from 'src/utils/shippingLineChoice';
 import {getShippingFromLib} from 'src/library/applicationState';
@@ -13,7 +14,7 @@ export function setDefaultShippingLine(dispatch: Dispatch, getState: () => IOrde
 
     if (shippingLines && shippingLines.length > 0) {
         // the shopper's own choice when offered, else Bold's line unless it is pickup or the custom quote, else the first line
-        dispatch(actionSetSelectedShippingLine(pickShippingLine(selectedLine, shippingLines) ?? shippingLines[0]));
+        dispatch(actionSetSelectedShippingLine(pickShippingLine(selectedLine, shippingLines) as IShippingLine));
         dispatch(postShippingLines);
         dispatch(actionSetAppStateValid('updatedShippingAddress', false));
     }

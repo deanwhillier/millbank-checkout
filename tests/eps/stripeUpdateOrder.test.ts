@@ -91,7 +91,8 @@ describe('testing stripeUpdateOrder', () => {
         await stripeUpdateOrder(payload);
 
         expect(estimateShippingLinesMock).toHaveBeenCalledTimes(1);
-        expect(getShippingMock).toHaveBeenCalledTimes(1);
+        // once after the address step, once to find the tapped line
+        expect(getShippingMock).toHaveBeenCalledTimes(2);
         expect(estimateTaxesMock).toHaveBeenCalledTimes(1);
     });
 
@@ -132,7 +133,8 @@ describe('testing stripeUpdateOrder', () => {
 
         await stripeUpdateOrder(payload);
 
-        expect(getShippingMock).toHaveBeenCalledTimes(1);
+        // once after the address step, once to find the tapped line
+        expect(getShippingMock).toHaveBeenCalledTimes(2);
         expect(setTaxesMock).toHaveBeenCalledTimes(1);
     });
 });

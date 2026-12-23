@@ -14,7 +14,7 @@ import {
 } from 'src/types';
 import {formatBraintreePaypalPartialShippingAddress, isObjectEquals, retrieveErrorFromResponse, callShippingAddressEndpoint} from 'src/utils';
 import {API_RETRY} from 'src/constants';
-import {getOrderedShipping, pickShippingLine} from 'src/utils/shippingLineChoice';
+import {getOrderedShipping, pickShippingLine, rememberShippingChoice} from 'src/utils/shippingLineChoice';
 
 
 export async function braintreePaypalUpdateOrder(payload: IBraintreePaypalOnUpdatePaymentPayload): Promise<void> {
@@ -53,6 +53,8 @@ export async function braintreePaypalUpdateOrder(payload: IBraintreePaypalOnUpda
     if (shipping_options) {
         const {available_shipping_lines: shippingLines} = getOrderedShipping();
         const option = shippingLines.find(line => line.description === shipping_options.label);
+        // a tap in the wallet's own option list is the shopper's choice
+        rememberShippingChoice(option);
         option && await changeShippingLine(option.id, API_RETRY);
     }
 

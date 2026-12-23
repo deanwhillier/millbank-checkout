@@ -2,6 +2,7 @@ import {
     getShippingAddress,
     getShippingLines,
     IApiReturnObject,
+    IShippingLine,
 } from '@boldcommerce/checkout-frontend-library';
 import {Dispatch} from 'redux';
 import {handleErrorIfNeeded, isAddressHeldByBold, markShippingLinesFetched} from 'src/utils';
@@ -32,7 +33,7 @@ export function shippingLines(updatedAddress: boolean) {
             const selectedLine = getState().data.application_state.shipping.selected_shipping;
 
             if (updatedAddress && shippingLines && shippingLines.length > 0) {
-                dispatch(actionSetSelectedShippingLine(pickShippingLine(selectedLine, shippingLines) ?? shippingLines[0]));
+                dispatch(actionSetSelectedShippingLine(pickShippingLine(selectedLine, shippingLines) as IShippingLine));
                 dispatch(postShippingLines);
                 dispatch(actionSetAppStateValid('updatedShippingAddress', false));
             }
