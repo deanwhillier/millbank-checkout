@@ -39,7 +39,7 @@ export async function onApprovePaymentOrder(dispatch: Dispatch,  history: Histor
             }
 
             if (success) {
-                // before the payment is captured: shipping must be on the order
+                // before the payment is captured: shipping must be on the order (the check fetches the options for the full address first)
                 await requireShippingBeforeApproval(dispatch);
                 dispatch(displayOrderProcessingScreen);
                 await dispatch(processOrder(history));

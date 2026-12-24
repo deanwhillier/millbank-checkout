@@ -2,7 +2,7 @@ import {Dispatch} from 'redux';
 import {getRefreshedApplicationState} from '@boldcommerce/checkout-frontend-library';
 import {actionAddError} from 'src/action';
 import {errorSeverities, errorTypes} from 'src/constants';
-import {IOrderInitialization, ITotals} from 'src/types';
+import {IError, IOrderInitialization, ITotals} from 'src/types';
 import {getTotals} from 'src/utils/getTotals';
 import {
     getOrderBalanceFromLib,
@@ -11,7 +11,7 @@ import {
     getSummaryStateFromLib,
 } from 'src/library/applicationState';
 import {isShippingLineChangeInFlight} from 'src/library/postShippingLines';
-import {isSameShippingLine} from 'src/utils/shippingLineChoice';
+import {isSameShippingAmount, isSameShippingLine} from 'src/utils/shippingLineChoice';
 
 export const SHIPPING_CHECK_POLL_INTERVAL_MS = 100;
 export const SHIPPING_CHECK_TIMEOUT_MS = 15000;
@@ -28,14 +28,27 @@ export interface IShippingCheckResult {
 
 export interface IShippingCheckOptions {
     holdSdkUpdate?: boolean;
+    // wallet approval: the selected line must also have the same amount as the offered line with its id and code
+    requireOfferedAmount?: boolean;
 }
+
+/** The error shown to the shopper when shipping can't be confirmed before payment. */
+export const shippingNotReadyError = (): IError => ({
+    message: SHIPPING_NOT_READY_MESSAGE,
+    type: errorTypes.shipping_line,
+    field: '',
+    severity: errorSeverities.validation,
+    sub_type: '',
+    address_type: '',
+});
 
 const isShippingBusy = (state: IOrderInitialization): boolean =>
     state.isLoading.shippingLines || state.isLoading.shippingPageButton || isShippingLineChangeInFlight();
 
-const hasUsableShippingLine = (state: IOrderInitialization): boolean => {
+const hasUsableShippingLine = (state: IOrderInitialization, requireOfferedAmount: boolean): boolean => {
     const {selected_shipping: selected, available_shipping_lines: available} = state.data.application_state.shipping;
-    return !!selected && typeof selected.id === 'string' && selected.id !== '' && (available ?? []).some(line => isSameShippingLine(line, selected));
+    return !!selected && typeof selected.id === 'string' && selected.id !== '' &&
+        (available ?? []).some(line => isSameShippingLine(line, selected) && (!requireOfferedAmount || isSameShippingAmount(line.amount, selected.amount)));
 };
 
 /**
@@ -52,14 +65,7 @@ export function verifyShippingBeforePayment(options: IShippingCheckOptions = {})
             if (timedOut && !deadlineReached) {
                 return {ok: false};
             }
-            dispatch(actionAddError({
-                message: SHIPPING_NOT_READY_MESSAGE,
-                type: errorTypes.shipping_line,
-                field: '',
-                severity: errorSeverities.validation,
-                sub_type: '',
-                address_type: '',
-            }));
+            dispatch(actionAddError(shippingNotReadyError()));
             return {ok: false};
         };
 
@@ -92,7 +98,7 @@ export function verifyShippingBeforePayment(options: IShippingCheckOptions = {})
 
             const state = getState();
             const requiresShipping = state.data.initial_data.requires_shipping;
-            if (requiresShipping && !hasUsableShippingLine(state)) {
+            if (requiresShipping && !hasUsableShippingLine(state, !!options.requireOfferedAmount)) {
                 return fail();
             }
 

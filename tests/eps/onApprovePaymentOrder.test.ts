@@ -37,6 +37,7 @@ const actionAddErrorMock = mocked(actionAddError, true);
 const formatApplePayContactToCheckoutAddressMock = mocked(formatApplePayContactToCheckoutAddress, true);
 const hydrateOrderMock = mocked(hydrateOrder, true);
 const requireShippingBeforeApprovalMock = mocked(requireShippingBeforeApproval, true);
+const CHECK_FAILED_MESSAGE = 'Shipping is not on the order';
 const formatShippingAddressGoogleMock = mocked(formatShippingAddressGoogle, true);
 const formatBraintreePaypalAddressMock = mocked(formatBraintreePaypalAddress, true);
 const formatStripeShippingAddressMock = mocked(formatStripeShippingAddress, true);
@@ -345,6 +346,85 @@ describe('testing onApprovePaymentOrder', () => {
 
             expect(hydrateOrderMock).toHaveBeenCalledTimes(1);
             expect(processOrderMock).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('every wallet approval runs the approval check (which fetches the options for the full address) before the order is processed', () => {
+        const order: Array<string> = [];
+        const trace = () => {
+            order.length = 0;
+            hydrateOrderMock.mockImplementation(async () => void order.push('hydrate'));
+            requireShippingBeforeApprovalMock.mockImplementation(async () => void order.push('check'));
+            processOrderMock.mockImplementation((() => (order.push('process'), jest.fn())) as never);
+        };
+        const failCheck = () => requireShippingBeforeApprovalMock.mockRejectedValue(new Error(CHECK_FAILED_MESSAGE));
+        const person = {first_name: 'A', last_name: 'B', email_address: 'a@b.c'};
+        const braintreePayloads: Record<string, unknown> = {
+            paypal: {payment_data: {payment_type: 'paypal', locale: 'en', is_wallet_pay: true, shipping_address: {line1: 'a'}, billing_address: {line1: 'a'}, customer: person}},
+            google: {payment_data: {payment_type: 'google', locale: 'en', is_wallet_pay: true, shipping_address: {}, billing_address: {}, email: 'a@b.c'}},
+            apple: {payment_data: {payment_type: 'apple', locale: 'en', shipping_address: {givenName: 'A', familyName: 'B', emailAddress: 'a@b.c'}, billing_address: {}}},
+        };
+        const stripePayload = {payment_data: {customer: {payerName: 'A B', payerEmail: 'a@b.c', payerPhone: '1'}, shipping_address: {phone: '1'}, card: {}}} as unknown as IOnApproveStripePayload;
+
+        beforeEach(() => {
+            formatBraintreePaypalAddressMock.mockReturnValue({} as never);
+            formatShippingAddressGoogleMock.mockReturnValue({} as never);
+            formatApplePayContactToCheckoutAddressMock.mockReturnValue({} as never);
+            formatStripeShippingAddressMock.mockReturnValue({} as never);
+            mocked(formatStripeBillingAddress, true).mockReturnValue({} as never);
+            trace();
+        });
+
+        test.each(['paypal', 'google', 'apple'])('Braintree %s: hydrate, then the approval check, then process', async (kind) => {
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'braintree', {payment_id: '1'}, braintreePayloads[kind] as never);
+            expect(order).toEqual(['hydrate', 'check', 'process']);
+            expect(requireShippingBeforeApprovalMock).toHaveBeenCalledWith(dispatchMock);
+        });
+
+        test.each(['paypal', 'google', 'apple'])('Braintree %s: a failed approval check stops it and the order is not processed', async (kind) => {
+            failCheck();
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'braintree', {payment_id: '1'}, braintreePayloads[kind] as never)).rejects.toThrow(CHECK_FAILED_MESSAGE);
+            expect(order).toEqual(['hydrate']);
+            expect(requireShippingBeforeApprovalMock).toHaveBeenCalledTimes(1);
+            expect(processOrderMock).not.toHaveBeenCalled();
+            expect(dispatchMock).not.toHaveBeenCalledWith(displayOrderProcessingScreenMock);
+        });
+
+        test('Stripe: hydrate, then the approval check, then process', async () => {
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'stripe', {payment_id: '1'}, stripePayload);
+            expect(order).toEqual(['hydrate', 'check', 'process']);
+        });
+
+        test('Stripe: a failed approval check stops it and the order is not processed', async () => {
+            failCheck();
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'stripe', {payment_id: '1'}, stripePayload)).rejects.toThrow(CHECK_FAILED_MESSAGE);
+            expect(processOrderMock).not.toHaveBeenCalled();
+        });
+
+        test('PayPal through Bold: check, then process (it applies to PayPal through Bold too)', async () => {
+            walletPayOnApproveMock.mockResolvedValue({...baseReturnObject, success: true});
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '1'}, {data: '123'});
+            expect(order).toEqual(['check', 'process']);
+        });
+
+        test('Apple Pay / Google Pay through Bold: check, then process', async () => {
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '1'}, {payment_data: {payment_type: 'google'}});
+            expect(order).toEqual(['check', 'process']);
+        });
+
+        test.each(['paypal', 'google'])('%s through Bold: a failed approval check stops it and the order is not processed', async (kind) => {
+            failCheck();
+            walletPayOnApproveMock.mockResolvedValue({...baseReturnObject, success: true});
+            const payload = kind === 'paypal' ? {data: '123'} : {payment_data: {payment_type: 'google'}};
+            await expect(onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '1'}, payload)).rejects.toThrow(CHECK_FAILED_MESSAGE);
+            expect(processOrderMock).not.toHaveBeenCalled();
+        });
+
+        test('PayPal through Bold: a declined approval is not checked and shows its own error', async () => {
+            walletPayOnApproveMock.mockResolvedValue({...baseReturnObject});
+            await onApprovePaymentOrder(dispatchMock, historyMock, 'ppcp', {payment_id: '1'}, {data: '123'});
+            expect(requireShippingBeforeApprovalMock).not.toHaveBeenCalled();
+            expect(actionAddErrorMock).toHaveBeenCalledTimes(1);
         });
     });
 });

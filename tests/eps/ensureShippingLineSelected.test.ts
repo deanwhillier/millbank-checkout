@@ -7,26 +7,34 @@ import {
     getRefreshedApplicationState,
     getShipping,
     getShippingAddress,
+    getShippingLines,
     IShippingLine,
     setTaxes,
 } from '@boldcommerce/checkout-frontend-library';
-import {confirmShippingLineOnOrder, ensureShippingLineSelected, requireShippingBeforeApproval, requireShippingBeforePayment} from 'src/eps/ensureShippingLineSelected';
+import {confirmShippingLineOnOrder, ensureShippingLineSelected, fetchShippingLinesBeforeApproval, requireShippingBeforeApproval, requireShippingBeforePayment} from 'src/eps/ensureShippingLineSelected';
 import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
 import {API_RETRY} from 'src/constants';
 import {initialDataMock} from 'src/mocks';
+import {actionAddError} from 'src/action';
+import {SHIPPING_NOT_READY_MESSAGE} from 'src/library/verifyShippingBeforePayment';
 import {forgetShippingChoice, getRememberedShippingCode, rememberShippingChoice} from 'src/utils/shippingLineChoice';
 
 jest.mock('@boldcommerce/checkout-frontend-library/lib/state');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/order');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/shipping');
 jest.mock('@boldcommerce/checkout-frontend-library/lib/taxes');
-jest.mock('src/library/verifyShippingBeforePayment');
+jest.mock('src/library/verifyShippingBeforePayment', () => ({
+    ...jest.requireActual('src/library/verifyShippingBeforePayment'),
+    verifyShippingBeforePayment: jest.fn(),
+}));
+jest.mock('src/action/appAction');
 
 const getOrderInitialDataMock = mocked(getOrderInitialData, true);
 const getShippingMock = mocked(getShipping, true);
 const getRefreshedApplicationStateMock = mocked(getRefreshedApplicationState, true);
 const getShippingAddressMock = mocked(getShippingAddress, true);
+const getShippingLinesMock = mocked(getShippingLines, true);
 const changeShippingLineMock = mocked(changeShippingLine, true);
 const estimateTaxesMock = mocked(estimateTaxes, true);
 const setTaxesMock = mocked(setTaxes, true);
@@ -286,5 +294,73 @@ describe('ensureShippingLineSelected: order and remembered choice', () => {
         getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: pickupLine} as never);
         await expect(confirmShippingLineOnOrder()).resolves.toBeUndefined();
         expect(changeShippingLineMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('testing fetchShippingLinesBeforeApproval', () => {
+    beforeEach(() => {
+        jest.resetAllMocks();
+    });
+
+    test('fetches the shipping options once, with retries, and never changes the line or the taxes', async () => {
+        getShippingLinesMock.mockResolvedValue(ok);
+        await expect(fetchShippingLinesBeforeApproval()).resolves.toBeUndefined();
+        expect(getShippingLinesMock).toHaveBeenCalledTimes(1);
+        expect(getShippingLinesMock).toHaveBeenCalledWith(API_RETRY);
+        expect(changeShippingLineMock).not.toHaveBeenCalled();
+        expect(setTaxesMock).not.toHaveBeenCalled();
+        expect(estimateTaxesMock).not.toHaveBeenCalled();
+    });
+
+    test('throws when the options can not be fetched', async () => {
+        getShippingLinesMock.mockResolvedValue(failed);
+        await expect(fetchShippingLinesBeforeApproval()).rejects.toThrow('Unable to fetch the shipping options');
+    });
+});
+
+describe('testing requireShippingBeforeApproval', () => {
+    const dispatch = jest.fn();
+    const totals = (totalOrder: number) => ({ok: true, totals: {totalOrder}});
+    beforeEach(() => {
+        jest.resetAllMocks();
+        resetWalletOrderTotal();
+        verifyShippingBeforePaymentMock.mockReturnValue('thunk' as never);
+        mocked(actionAddError, true).mockImplementation(((error: unknown) => ({type: 'add-error', error})) as never);
+    });
+
+    test('fetches the options for the full address, then runs the check with the offered amount required; nothing is changed', async () => {
+        const order: Array<string> = [];
+        getShippingLinesMock.mockImplementation(async () => (order.push('fetch'), ok));
+        verifyShippingBeforePaymentMock.mockImplementation((() => (order.push('verify'), 'thunk')) as never);
+        dispatch.mockResolvedValue(totals(5000));
+
+        await expect(requireShippingBeforeApproval(dispatch)).resolves.toBeUndefined();
+
+        expect(order).toEqual(['fetch', 'verify']);
+        expect(getShippingLinesMock).toHaveBeenCalledWith(API_RETRY);
+        expect(verifyShippingBeforePaymentMock).toHaveBeenCalledWith({requireOfferedAmount: true, holdSdkUpdate: true});
+        expect(changeShippingLineMock).not.toHaveBeenCalled();
+        expect(setTaxesMock).not.toHaveBeenCalled();
+        expect(estimateTaxesMock).not.toHaveBeenCalled();
+    });
+
+    test('a failed fetch shows the shipping error, stops before the check and clears the amount shown', async () => {
+        setWalletOrderTotalShown(5000);
+        getShippingLinesMock.mockResolvedValue(failed);
+
+        await expect(requireShippingBeforeApproval(dispatch)).rejects.toThrow('Unable to fetch the shipping options');
+
+        expect(verifyShippingBeforePaymentMock).not.toHaveBeenCalled();
+        expect(dispatch).toHaveBeenCalledWith({type: 'add-error', error: expect.objectContaining({message: SHIPPING_NOT_READY_MESSAGE})});
+        expect(getWalletOrderTotalShown()).toBeUndefined();
+        expect(isWalletOrderTotalStale()).toBe(false);
+    });
+
+    test('a stale amount stays blocked and the amount is cleared after the check', async () => {
+        getShippingLinesMock.mockResolvedValue(ok);
+        setWalletOrderTotalShown(5000);
+        dispatch.mockResolvedValue(totals(5500));
+        await expect(requireShippingBeforeApproval(dispatch)).rejects.toThrow('The order total changed after the wallet showed it');
+        expect(getWalletOrderTotalShown()).toBeUndefined();
     });
 });
