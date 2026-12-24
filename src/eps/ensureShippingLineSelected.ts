@@ -4,6 +4,7 @@ import {
     getOrderInitialData,
     getRefreshedApplicationState,
     getShippingAddress,
+    getShippingLines,
     setTaxes,
 } from '@boldcommerce/checkout-frontend-library';
 import {Dispatch} from 'redux';
@@ -57,6 +58,18 @@ export async function confirmShippingLineOnOrder(): Promise<void> {
     const {selected_shipping: selectedShipping, available_shipping_lines: shippingLines} = getOrderedShipping();
     if (!selectedShipping || !(shippingLines ?? []).some(offered => isSameShippingLine(offered, selectedShipping))) {
         throw new Error('Shipping is not on the order');
+    }
+}
+
+/**
+ * Wallet approval: fetches the shipping options for the address now on the order, so the check that follows compares the
+ * selected line with the options for the full address (the options fetched during the sheet were for the partial one).
+ * Never changes the selected line: the wallet already approved its amount. Throws when the options can't be fetched.
+ */
+export async function fetchShippingLinesBeforeApproval(): Promise<void> {
+    const response = await getShippingLines(API_RETRY);
+    if (!response.success) {
+        throw new Error('Unable to fetch the shipping options');
     }
 }
 

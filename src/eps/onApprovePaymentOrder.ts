@@ -21,7 +21,7 @@ import {
     formatBraintreePaypalAddress
 } from 'src/utils';
 import {hydrateOrder} from 'src/eps/hydrateOrder';
-import {requireShippingBeforeApproval} from 'src/eps/ensureShippingLineSelected';
+import {fetchShippingLinesBeforeApproval, requireShippingBeforeApproval} from 'src/eps/ensureShippingLineSelected';
 import ApplePayPaymentContact = ApplePayJS.ApplePayPaymentContact;
 
 export async function onApprovePaymentOrder(dispatch: Dispatch,  history: HistoryLocationState, type: IGatewayType, paymentInformation: IPaymentInformation, payload: Record<string, unknown> | IApplePayOnApprovePayload | IGooglePayOnApprovePayload | IOnApproveStripePayload | IBraintreePaypalOnApprovePayload): Promise<void> {
@@ -39,7 +39,8 @@ export async function onApprovePaymentOrder(dispatch: Dispatch,  history: Histor
             }
 
             if (success) {
-                // before the payment is captured: shipping must be on the order
+                // before the payment is captured: shipping must be on the order, checked against the options for the full address
+                await fetchShippingLinesBeforeApproval();
                 await requireShippingBeforeApproval(dispatch);
                 dispatch(displayOrderProcessingScreen);
                 await dispatch(processOrder(history));
@@ -90,6 +91,7 @@ export async function onApprovePaymentOrder(dispatch: Dispatch,  history: Histor
                 }
             }
             await dispatch(getApplicationStateFromLib);
+            await fetchShippingLinesBeforeApproval();
             await requireShippingBeforeApproval(dispatch);
             dispatch(displayOrderProcessingScreen);
             await dispatch(processOrder(history));
@@ -101,6 +103,7 @@ export async function onApprovePaymentOrder(dispatch: Dispatch,  history: Histor
             const formattedBillingAddress = formatStripeBillingAddress(data.card, data.customer.payerName, data.customer.payerPhone);
             await hydrateOrder(formattedShippingAddress, formattedBillingAddress, firstName || '', lastName || '', data.customer?.payerEmail ?? '');
             await dispatch(getApplicationStateFromLib);
+            await fetchShippingLinesBeforeApproval();
             await requireShippingBeforeApproval(dispatch);
             dispatch(displayOrderProcessingScreen);
             await dispatch(processOrder(history));

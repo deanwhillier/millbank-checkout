@@ -7,10 +7,11 @@ import {
     getRefreshedApplicationState,
     getShipping,
     getShippingAddress,
+    getShippingLines,
     IShippingLine,
     setTaxes,
 } from '@boldcommerce/checkout-frontend-library';
-import {confirmShippingLineOnOrder, ensureShippingLineSelected, requireShippingBeforeApproval, requireShippingBeforePayment} from 'src/eps/ensureShippingLineSelected';
+import {confirmShippingLineOnOrder, ensureShippingLineSelected, fetchShippingLinesBeforeApproval, requireShippingBeforeApproval, requireShippingBeforePayment} from 'src/eps/ensureShippingLineSelected';
 import {getWalletOrderTotalShown, isWalletOrderTotalStale, markWalletOrderTotalStale, resetWalletOrderTotal, setWalletOrderTotalShown} from 'src/eps/walletOrderTotal';
 import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
 import {API_RETRY} from 'src/constants';
@@ -27,6 +28,7 @@ const getOrderInitialDataMock = mocked(getOrderInitialData, true);
 const getShippingMock = mocked(getShipping, true);
 const getRefreshedApplicationStateMock = mocked(getRefreshedApplicationState, true);
 const getShippingAddressMock = mocked(getShippingAddress, true);
+const getShippingLinesMock = mocked(getShippingLines, true);
 const changeShippingLineMock = mocked(changeShippingLine, true);
 const estimateTaxesMock = mocked(estimateTaxes, true);
 const setTaxesMock = mocked(setTaxes, true);
@@ -286,5 +288,26 @@ describe('ensureShippingLineSelected: order and remembered choice', () => {
         getShippingMock.mockReturnValue({...offered(courierLine, pickupLine), selected_shipping: pickupLine} as never);
         await expect(confirmShippingLineOnOrder()).resolves.toBeUndefined();
         expect(changeShippingLineMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('testing fetchShippingLinesBeforeApproval', () => {
+    beforeEach(() => {
+        jest.resetAllMocks();
+    });
+
+    test('fetches the shipping options once, with retries, and never changes the line or the taxes', async () => {
+        getShippingLinesMock.mockResolvedValue(ok);
+        await expect(fetchShippingLinesBeforeApproval()).resolves.toBeUndefined();
+        expect(getShippingLinesMock).toHaveBeenCalledTimes(1);
+        expect(getShippingLinesMock).toHaveBeenCalledWith(API_RETRY);
+        expect(changeShippingLineMock).not.toHaveBeenCalled();
+        expect(setTaxesMock).not.toHaveBeenCalled();
+        expect(estimateTaxesMock).not.toHaveBeenCalled();
+    });
+
+    test('throws when the options can not be fetched', async () => {
+        getShippingLinesMock.mockResolvedValue(failed);
+        await expect(fetchShippingLinesBeforeApproval()).rejects.toThrow('Unable to fetch the shipping options');
     });
 });
