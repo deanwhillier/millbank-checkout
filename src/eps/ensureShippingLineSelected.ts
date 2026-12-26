@@ -4,11 +4,13 @@ import {
     getOrderInitialData,
     getRefreshedApplicationState,
     getShippingAddress,
+    getShippingLines,
     setTaxes,
 } from '@boldcommerce/checkout-frontend-library';
 import {Dispatch} from 'redux';
 import {API_RETRY} from 'src/constants';
-import {verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
+import {IShippingCheckOptions, shippingNotReadyError, verifyShippingBeforePayment} from 'src/library/verifyShippingBeforePayment';
+import {actionAddError} from 'src/action';
 import {getOrderedShipping, isSameShippingLine, pickShippingLine} from 'src/utils/shippingLineChoice';
 import {getWalletOrderTotalShown, isWalletOrderTotalStale, resetWalletOrderTotal} from 'src/eps/walletOrderTotal';
 
@@ -61,13 +63,25 @@ export async function confirmShippingLineOnOrder(): Promise<void> {
 }
 
 /**
+ * Wallet approval: fetches the shipping options for the address now on the order, so the check that follows compares the
+ * selected line with the options for the full address (the options fetched during the sheet were for the partial one).
+ * Never changes the selected line: the wallet already approved its amount. Throws when the options can't be fetched.
+ */
+export async function fetchShippingLinesBeforeApproval(): Promise<void> {
+    const response = await getShippingLines(API_RETRY);
+    if (!response.success) {
+        throw new Error('Unable to fetch the shipping options');
+    }
+}
+
+/**
  * Wallet flows, after the wallet has the amount: makes sure shipping is on the order before the payment is created or
  * taken, and that Bold's total is still the amount the wallet showed. Only reads and checks, it never changes the order.
  * Throws when it can't confirm (the shopper is shown an error), which stops the wallet before anything is taken.
  */
-export async function requireShippingBeforePayment(dispatch: Dispatch): Promise<void> {
+export async function requireShippingBeforePayment(dispatch: Dispatch, options: IShippingCheckOptions = {}): Promise<void> {
     // the payment SDK is told Bold's total only once it has passed the comparison with the amount the wallet showed
-    const result = await dispatch(verifyShippingBeforePayment({holdSdkUpdate: true}));
+    const result = await dispatch(verifyShippingBeforePayment({...options, holdSdkUpdate: true}));
     if (!result.ok || !result.totals) {
         throw new Error('Shipping is not on the order');
     }
@@ -83,12 +97,19 @@ export async function requireShippingBeforePayment(dispatch: Dispatch): Promise<
 }
 
 /**
- * The same check at approval: the wallet is done with the amount it showed, so that amount is cleared whether the
- * check passes or not.
+ * The same check at approval, after the shipping options for the full address are fetched (a failed fetch shows the same error
+ * as a failed check). The selected line must also have the amount of the offered line with its id and code. The wallet is done
+ * with the amount it showed, so that amount is cleared whether the check passes or not. Only reads and checks.
  */
 export async function requireShippingBeforeApproval(dispatch: Dispatch): Promise<void> {
     try {
-        await requireShippingBeforePayment(dispatch);
+        try {
+            await fetchShippingLinesBeforeApproval();
+        } catch (e) {
+            dispatch(actionAddError(shippingNotReadyError()));
+            throw e;
+        }
+        await requireShippingBeforePayment(dispatch, {requireOfferedAmount: true});
     } finally {
         resetWalletOrderTotal();
     }

@@ -158,6 +158,55 @@ describe('verifyShippingBeforePayment', () => {
         expect((await run()).ok).toBe(false);
     });
 
+    describe('requireOfferedAmount (wallet approval): the selected line has the amount of the offered line with its id and code', () => {
+        const repriced = (amount: unknown): IShippingLine => ({...lineA, amount} as IShippingLine);
+        const withAmounts = async (selectedAmount: unknown, offeredAmount: unknown, options = {requireOfferedAmount: true}) => {
+            boldSelected = repriced(selectedAmount);
+            boldAvailable = [repriced(offeredAmount), lineB];
+            return (await run(options)).ok;
+        };
+
+        test('the same id and code at a new price blocks', async () => {
+            expect(await withAmounts(2500, 4000)).toBe(false);
+            expect(shownError()).toEqual([expect.objectContaining({message: SHIPPING_NOT_READY_MESSAGE})]);
+        });
+
+        test('the same amount passes', async () => {
+            expect(await withAmounts(2500, 2500)).toBe(true);
+        });
+
+        test.each([
+            ['numeric string against number', '2500', 2500],
+            ['number against numeric string', 2500, '2500'],
+            ['decimal string against number', '2500.00', 2500],
+        ])('the same amount in another format passes: %s', async (_name, selectedAmount, offeredAmount) => {
+            expect(await withAmounts(selectedAmount, offeredAmount)).toBe(true);
+        });
+
+        test('free against free passes', async () => {
+            expect(await withAmounts(0, 0)).toBe(true);
+            expect(await withAmounts('0', 0)).toBe(true);
+        });
+
+        test('a line that became free blocks', async () => {
+            expect(await withAmounts(2500, 0)).toBe(false);
+        });
+
+        test('a line that is no longer free blocks', async () => {
+            expect(await withAmounts(0, 2500)).toBe(false);
+        });
+
+        test('an amount that is not a number never matches', async () => {
+            expect(await withAmounts(undefined, undefined)).toBe(false);
+            expect(await withAmounts('', 0)).toBe(false);
+            expect(await withAmounts('free', 'free')).toBe(false);
+        });
+
+        test('without the option (page Complete order, card, EPG) a new price is not compared', async () => {
+            expect(await withAmounts(2500, 4000, {} as never)).toBe(true);
+        });
+    });
+
     test('does not ask for a line on an order that does not ship', async () => {
         state = makeState({id: '', description: '', amount: 0, code: ''}, [], false);
         boldSelected = {id: '', description: '', amount: 0, code: ''};

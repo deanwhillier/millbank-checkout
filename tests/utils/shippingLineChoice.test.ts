@@ -2,6 +2,7 @@ import {IShippingLine} from '@boldcommerce/checkout-frontend-library';
 import {
     forgetShippingChoice,
     getRememberedShippingCode,
+    isSameShippingAmount,
     isSameShippingLine,
     orderShippingLines,
     pickShippingLine,
@@ -147,5 +148,26 @@ describe('rememberWalletShippingTap', () => {
         setShippingShownToSheet(undefined);
         rememberWalletShippingTap(express);
         expect(getRememberedShippingCode()).toBe('');
+    });
+});
+
+describe('isSameShippingAmount', () => {
+    test.each([
+        [2500, 2500, true],
+        ['2500', 2500, true],
+        ['2500.00', 2500, true],
+        [0, 0, true],
+        ['0', 0, true],
+        [2500, 4000, false],
+        [0, 2500, false],
+        [2500, 0, false],
+        [undefined, undefined, false],
+        [null, null, false],
+        ['', '', false],
+        ['', 0, false],
+        ['abc', 'abc', false],
+        [NaN, NaN, false],
+    ])('%p and %p: %p', (a, b, expected) => {
+        expect(isSameShippingAmount(a, b)).toBe(expected);
     });
 });

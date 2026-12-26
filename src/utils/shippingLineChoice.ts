@@ -15,6 +15,16 @@ export function isSameShippingLine(a: IShippingLine | null | undefined, b: IShip
 }
 
 /**
+ * Same amount: Bold sends amounts as whole cents. A numeric string ('25', '25.00') is read as its number first, so the same
+ * amount in another format is still the same; an amount that is not a number is never the same as anything.
+ */
+export function isSameShippingAmount(a: unknown, b: unknown): boolean {
+    const first = Number(a);
+    const second = Number(b);
+    return a !== null && a !== undefined && b !== null && b !== undefined && a !== '' && b !== '' && Number.isFinite(first) && first === second;
+}
+
+/**
  * The order checkout shows and picks from: the lines as received, except that a line with the pickup code goes last.
  * Every other line keeps its place.
  */
